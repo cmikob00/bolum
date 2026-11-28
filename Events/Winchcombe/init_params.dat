@@ -1,4 +1,4 @@
-Initialization Parameters for Bolide Luminosity and Fragmentation Simulation (bolum v2.4.0)
+Initialization Parameters for Bolide Luminosity and Fragmentation Simulation (bolum v11.2)
 diameter               0.25
 velocity               13900.0
 theta_deg              42.0
@@ -13,14 +13,24 @@ emissivity             0.9
 n_fragments            4
 frag_index             1.0
 weibull_alpha          0.4
-c_spread               0.5
+c_spread               0.33
 f_split                2.0
 f_max                  8.0
-max_groups             128
+max_groups             2048
 m_min_frag             1.0
 m_min_frag_frac        0.001
-dust_frac              0.2
-dust_radius            0.02
+m_min_frag_rel         1e-05
+dust_frac              0.1
+strength_scatter       0.2
+burst_time_factor      0.25
+random_seed            2
+dust_radius            0.014
+eta_erosion            0.05
+erosion_onset_frac     1.0
+erosion_overload_exp   0.0
+dust_pool_dt           0.05
+n_sep                  2.0
+spread_overload        True
 strength_secondary     None
 strength_tertiary      None
 strength_quaternary    None
@@ -28,10 +38,12 @@ tau_basis              bolometric
 T_rad                  6000.0
 sensor_lo_um           0.4
 sensor_hi_um           1.1
-eta_thick_bol          0.2
-lum_r_half             6.0
+eta_thick_bol          0.19
+lum_r_half             13.5
 eta_max                0.6
 t_cool                 0.0
+mag_limit_end          -2.0
+mag_limit_begin        -4.0
 zstart                 100000.0
 xstart                 0.0
 tstart                 0.0

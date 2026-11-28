@@ -1,7 +1,29 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-bolum_block_v2.py  (version 2.4.0)  --  reduced-order bolide entry / fragmentation / luminosity model
+bolum_block_v2.py  (version 2.5.0)  --  reduced-order bolide entry / fragmentation / luminosity model
+
+VERSION 2.5.0: NEW PHYSICS (results change).  CONTINUOUS DUST RELEASE (EROSION) AND COMPACT FRAGMENTS.
+  Motivation: in 2.4 the luminous tail ended 3-7 km too high on small events and the Chelyabinsk light curve had a spurious
+  extra peak, because (a) dust was released all at once at each breakup and (b) small strong fragments were over-flattened
+  and over-decelerated.  Three changes, each switchable for sensitivity studies:
+  1. EROSION (eta_erosion, erosion_onset_frac, dust_pool_dt).  A group loaded beyond its strength sheds dust continuously at
+     dm/dt = eta * rho * v^3 * A, the same form as ablation but with the larger erosion coefficient of Borovicka et al. (2020)
+     [R2].  The dust becomes its own dust groups that decelerate and ablate on their own (their light is delayed and spread
+     over their stopping time).  The mass shed by all groups in a short window is pooled into one dust group to keep the
+     group count small (see DustPool).  The old instantaneous release is kept, smaller (dust_frac), as the 'sudden release' of [R2].
+  2. COMPACT FRAGMENTS, part 1: OVERLOAD-SCALED SPREADING (spread_overload).  Lateral spreading is driven by the stress the
+     material cannot carry, q - S, so it scales with sqrt(1 - S/q).  A fragment loaded only slightly beyond its strength stays
+     compact.
+  3. COMPACT FRAGMENTS, part 2: SHARED-SHOCK ENVELOPE (n_sep).  Children start compact (their own flattening f = 1) but
+     inherit the parent's cross-section while they are still inside one bow shock; the envelope decays to each fragment's
+     own small area as they drift apart sideways (n_sep fragment radii).  Total area is continuous at a breakup.
+  Recalibrated (Chelyabinsk + 2008 TC3 only): c_spread 0.50->0.33, dust_frac 0.20->0.10, dust_radius 2.0->1.4 cm, eta_thick_bol
+  0.20->0.19, lum_r_half 6->13.5 m; new defaults eta_erosion 0.05 kg/MJ, n_sep 2.  max_groups 128->512 (dust uses slots).
+  Strengths of the Chelyabinsk and TC3 example decks: 1.4e6 Pa (unchanged) and 4.0e5 Pa (was 3.0e5).
+  Exact energy AND mass ledgers are kept (mass_closure, energy_closure in the summary; both ~1e-15).
+  There is no switch that reproduces 2.4 bit-for-bit; keep a copy of 2.4.0 (bolum_block_v2_before_2_4_0.py) to compare with
+  run_event_suite.py --before.
 
 VERSION 2.4.0: TWO DEFAULTS CHANGED, SO RESULTS CHANGE (physics equations unchanged).
   1. tau_basis now defaults to 'bolometric'.  Borovicka, Spurny & Shrbeny (2020) [R2] state that their tau is for the whole spectral
@@ -28,28 +50,37 @@ VERSION 2.2 WAS A STRUCTURAL REFACTOR OF 2.1: THE PHYSICS AND THE NUMBERS ARE ID
 HOW THE MODEL WORKS  (read this first)
 --------------------------------------
 The bolide is represented as a set of "groups".  A group is a lump of material that moves as one body: it has a
-mass, a position and velocity vector (Earth-centred x,z in metres), a strength, and an area-growth factor `f`
-(f = 1 means a compact sphere; f > 1 means it has been flattened/spread into a "pancake").  At the start there is
-ONE group: the intact body.  Breakups replace a group by several child groups plus a "dust" group.
+mass, a position and velocity vector (Earth-centred x,z in metres), a strength, an individual flattening factor `f`
+(f = 1 means a compact sphere; f > 1 means it has been squeezed into a "pancake"), and a shared-shock envelope factor
+(see GroupState).  At the start there is ONE group: the intact body.  Breakups replace a group by several compact child
+groups (plus a little instantly-released dust); erosion continuously feeds dust groups.
 
 Each time step does the following, in this order (this is exactly the body of the loop in run_bolide):
 
    1. LOCAL ENVIRONMENT   altitude, speed, air density, and the stagnation-pressure "loading" rho*v^2 of each group
-   2. GEOMETRY            projected (cross-section) area of each group, including pancake growth / dust area
-   3. FORCES & HEATING    drag deceleration, ablation (mass-loss) rate
-   4. YIELD CHECK         a group whose loading >= its strength "yields" and starts to spread sideways (pancake)
+   2. GEOMETRY            projected area of each group: own flattening x shared-shock envelope, or dust cross-section
+   3. FORCES & HEATING    drag deceleration, ablation (vaporisation) rate, erosion (dust-shedding) rate
+   4. YIELD CHECK         a group whose loading >= its strength "yields"; it starts to spread (pancake, scaled by the
+                          overload sqrt(1 - S/q)) and to erode
    5. TIME STEP           choose dt small enough to resolve mass loss, deceleration and spreading
-   6. ADVANCE             update mass, velocity, position, spread factor; book-keep the energy given to the air
+   6. ADVANCE             update mass, velocity, position, flattening; book-keep the energy given to the air;
+      6b. DRIFT           accumulate the lateral drift that ends a fragment's shared-shock phase
    7. RADIATION           turn the deposited energy into light (Si-band power) with an efficiency eta
-   8. RECORD              accumulate energy ledgers, dE/dh bins, light-curve samples
+   8. RECORD              accumulate energy and mass ledgers, dE/dh bins, light-curve samples
+      8b. DUST POOL       the mass eroded this step joins the pool
    9. RETIRE              remove groups that burned up, hit the ground, or slowed below luminous speeds
-  10. SPLIT               groups that have spread far enough break into children + dust (progressive fragmentation)
+  10. SPLIT               groups that have flattened enough break into compact children (+ sudden-release dust)
+  11. DUST RELEASE        when the pooling window has elapsed the pool becomes ONE dust group
 
-ENERGY BOOK-KEEPING (why the ledger closes exactly)
+ENERGY AND MASS BOOK-KEEPING (why both ledgers close exactly)
   Each step the kinetic energy of a group changes by:  - E_drag (work done on the air by drag)
                                                        + W_grav (work done by gravity)
-                                                       - E_abl  (kinetic energy carried away by ablated mass)
-  E_dep = E_drag + E_abl is the energy deposited in the atmosphere; a fraction eta of it is radiated.
+                                                       - E_abl  (kinetic energy carried away by VAPORISED mass)
+                                                       - 1/2 dm_ero v^2 (kinetic energy handed to the dust pool)
+  E_dep = E_drag + E_abl is the energy deposited in the atmosphere; a fraction eta of it is radiated.  Eroded mass and its
+  kinetic energy are not deposited when shed: they MOVE to a dust group and are deposited later by its drag and ablation.
+  The only energy lost in the move is the small velocity-averaging term E_merge, which is counted as deposited.
+  Mass: m0 = vaporised + survivors + still in flight (eroded mass only changes group).
 
 PROVENANCE KEY:  [lit] taken from the literature   [adapt] literature form, adapted   [cal] value calibrated here
                  [new] construct introduced here (no direct published equivalent)
@@ -61,6 +92,11 @@ GLOSSARY: YIELD vs BREAKUP vs FLARE  (three different kinds of thing)
   breakup   A MODEL EVENT for one group (logged as kind='split').  A yielding group has spread until its linear size grew
             by f_split; it is replaced by n children (stronger, by Weibull scaling) plus a dust group.  This is when the
             number of groups increases.  Order for any one group:  yield  ->  (spreading)  ->  breakup.
+  erosion   A MODEL PROCESS: a group loaded beyond its strength sheds dust continuously (dm/dt = eta rho v^3 A).  Unlike
+            ablation the shed mass is not vaporised: it becomes dust groups that deposit their energy later.  Logged
+            once per group as kind='erosion'.  The 'sudden release' dust_frac at a breakup is the instantaneous cousin.
+  compact fragment   A child just after a breakup: its own flattening is 1 (not yet squeezed individually) although it
+            still shares the parent's cross-section (envelope) until it has drifted n_sep radii away from its siblings.
   flare     A LIGHT-CURVE FEATURE you would see in the data, found by analyze_light_curve(): a rise in L steeper than the
             air-density tracking rate.  It is an effect, not a cause.  A flare can come from a breakup (dust release),
             from pancake growth after a yield with no breakup yet, or from several of these overlapping; and a breakup of a
@@ -119,10 +155,13 @@ REFERENCES
         Meteorit. Planet. Sci. 61(9), 2351-2392, doi:10.1111/maps.70203.  Seven-phase description of bolide light curves
         vs altitude (used only to LABEL features in the analysis; the model does not implement their melting, spin or
         plasma-instability physics).
+  [R23] Borovicka, Spurny & Koten (2007), Atmospheric deceleration and light curves of Draconid meteors and implications for
+        the structure of cometary dust, Astron. Astrophys. 473, 661-672 (pages from memory - verify).  Origin of the erosion model
+        (continuous dust release with its own coefficient), as used in [R2].
   [T1]  Standard textbook physics: Planck's law (band fraction); Rayleigh pitot / Newtonian hypersonic stagnation
         pressure (p_stag = 0.92 rho v^2 for gamma = 1.4, -> rho v^2 for strong shocks).
 """
-__version__ = "2.4.0"
+__version__ = "2.5.0"
 
 import os
 import sys
@@ -292,14 +331,19 @@ class BolumParams:
     n_fragments: int = 4             # children per breakup [cal]
     frag_index: float = 1.0          # child mass share ~ k^-frag_index [new]
     weibull_alpha: float = 0.40      # S_child = S_parent (m_parent/m_child)^alpha [lit form R8,R11; cal value]
-    c_spread: float = 0.5            # lateral spreading coefficient (dr/dt = c v sqrt(rho_air/rho_body)) [adapt R5,R6,R21; cal]
+    c_spread: float = 0.33           # lateral spreading coefficient (dr/dt = c v sqrt(rho_air/rho_body) x overload factor) [adapt R5,R6,R21; cal]
     f_split: float = 2.0             # split after the group's linear size grew by this factor [new]
     f_max: float = 8.0               # pancake limit (linear); R7 uses ~7 [adapt]
-    max_groups: int = 128
+    max_groups: int = 512            # slots for fragments AND dust groups (results converge by ~400 for a Chelyabinsk-size cascade)
     m_min_frag: float = 1.0          # kg; absolute floor: a breakup is refused if its smallest child would be lighter than this ...
     m_min_frag_frac: float = 1.0e-3  # ... or lighter than this fraction of the initial mass, whichever is SMALLER (so light bodies can still split)
-    dust_frac: float = 0.20          # mass fraction released as fine dust at each breakup [new; motivated by R2,R4,R15; cal]
-    dust_radius: float = 2.0e-2      # m, characteristic dust particle radius [cal]
+    dust_frac: float = 0.10          # mass fraction released INSTANTLY as dust at a breakup (the 'sudden release' of R2) [cal]
+    dust_radius: float = 1.4e-2      # m, radius of a dust grain; 1.4 cm = 0.04 kg, the top of the cm-sized grains of R2 (1e-4 - 0.05 kg) [cal]
+    eta_erosion: float = 0.05        # kg/MJ (= s^2/km^2) erosion coefficient: continuous dust shedding [lit form R2 Eq.7; value cal, R2 uses 0.05-1]
+    erosion_onset_frac: float = 1.0  # erosion starts when loading >= this x strength (1 = at yield; <1 = gradual pre-yield shedding)
+    dust_pool_dt: float = 0.05       # s, window over which eroded mass from all groups is pooled into one dust group (widens when slots run low)
+    n_sep: float = 2.0               # fragment radii of lateral separation after which a fragment leaves the shared bow shock [new; cal]
+    spread_overload: bool = True     # scale pancake spreading by sqrt(1 - S/q) (only the overload beyond strength flows) [new]
     strength_secondary: float = None
     strength_tertiary: float = None
     strength_quaternary: float = None
@@ -308,8 +352,8 @@ class BolumParams:
     T_rad: float = 6000.0            # K, blackbody temperature for band conversion [lit R12 convention]
     sensor_lo_um: float = 0.4
     sensor_hi_um: float = 1.1
-    eta_thick_bol: float = 0.20      # bolometric radiated fraction of a large, optically thick cloud [new; cal to R13,R17; R12]
-    lum_r_half: float = 6.0          # m, projected radius where thin/thick efficiencies blend 50/50 [new; cal]
+    eta_thick_bol: float = 0.19      # bolometric radiated fraction of a large, optically thick cloud [new; cal to R13,R17; R12]
+    lum_r_half: float = 13.5         # m, projected radius where thin/thick efficiencies blend 50/50 [new; cal]
     eta_max: float = 0.6             # hard cap on radiated fraction
     t_cool: float = 0.0              # s, optional first-order radiative relaxation of the light curve [new]
     # --- numerics ---
@@ -346,6 +390,8 @@ def rdinput(inputpath):
         except ValueError:
             if val.lower() in ("si", "bolometric"):
                 raw[key.strip()] = val.lower()
+            elif val.lower() in ("true", "false"):                  # boolean switches such as spread_overload
+                raw[key.strip()] = (val.lower() == "true")
     valid = {f.name for f in fields(BolumParams)}
     kw = {}
     for k, v in raw.items():
@@ -390,6 +436,7 @@ class BolumResult:
     P_abl: np.ndarray = None       # power carried off as kinetic energy of ablated mass (W), time series
     L_si_dust: np.ndarray = None   # part of L_si emitted by dust groups (W)
     features: list = field(default_factory=list)   # light-curve features (see analyze_light_curve)
+    ero_rate: np.ndarray = None    # erosion (dust-production) rate, kg/s, time series
 
 
 # ========================================================================================
@@ -399,17 +446,30 @@ class BolumResult:
 class GroupState:
     """All fragment groups, stored as arrays of length max_groups ("slots").
 
-    A slot is in use when alive[i] is True.  Dead slots are recycled when a group splits.
+    A slot is in use when alive[i] is True.  Dead slots are recycled when a group splits or when dust is created.
+
+    BASIC STATE
         m        mass (kg)
         x, z     position in Earth-centred Cartesian coordinates (m); altitude = hypot(x, z) - RE
         vx, vz   velocity components (m/s)
-        f        linear spread factor: projected radius = (solid-sphere radius) * f   (1 = compact, f_max = full pancake)
+
+    SHAPE / AREA STATE  (new in 2.5: "compact fragments")
+        f        INDIVIDUAL flattening: linear factor by which THIS group has been squeezed sideways by its own yielding
+                 (1 = compact sphere, f_max = full pancake).  It only grows while the group's loading exceeds its strength.
         fb       value of f at birth; the group splits when f >= fb * f_split
+        e0       SHARED-SHOCK ENVELOPE FACTOR at birth.  Just after a breakup the children are still packed inside one
+                 common bow shock, so together they present the PARENT's cross-section, not the sum of their own tiny ones.
+                 e0 (>= 1) is the factor by which a child's drag/heating area exceeds its own compact area at birth.
+        sep      lateral separation (m) the group has accumulated since birth.  When sep reaches n_sep solid radii the
+                 children have drifted far enough apart to have their own bow shocks and the envelope factor decays to 1.
+
+    STRENGTH / BOOKKEEPING
         S        strength: loading rho*v^2 (Pa) at which the group yields
         gen      generation (0 = original body, 1 = its children, ...)
         alive    slot in use
-        yielded  group has already been recorded as yielding (used only to log the first yield once)
-        dust     True for dust groups (fine particles with a large area-to-mass ratio; they never split)"""
+        yielded  group has already been logged as yielding (used only to log the first yield once)
+        eroding  group has already been logged as eroding (used only to log the first erosion once)
+        dust     True for dust groups (fine particles with a large area-to-mass ratio; they never split or erode)"""
     m: np.ndarray
     x: np.ndarray
     z: np.ndarray
@@ -417,10 +477,13 @@ class GroupState:
     vz: np.ndarray
     f: np.ndarray
     fb: np.ndarray
+    e0: np.ndarray
+    sep: np.ndarray
     S: np.ndarray
     gen: np.ndarray
     alive: np.ndarray
     yielded: np.ndarray
+    eroding: np.ndarray
     dust: np.ndarray
 
 
@@ -432,8 +495,10 @@ def make_initial_state(p: BolumParams, m0: float) -> GroupState:
     vertical rotates automatically as the body travels, so no flat-Earth approximation is needed."""
     NG = int(p.max_groups)
     st = GroupState(m=np.zeros(NG), x=np.zeros(NG), z=np.zeros(NG), vx=np.zeros(NG), vz=np.zeros(NG),
-                    f=np.ones(NG), fb=np.ones(NG), S=np.zeros(NG), gen=np.zeros(NG, dtype=int),
-                    alive=np.zeros(NG, dtype=bool), yielded=np.zeros(NG, dtype=bool), dust=np.zeros(NG, dtype=bool))
+                    f=np.ones(NG), fb=np.ones(NG), e0=np.ones(NG), sep=np.zeros(NG),
+                    S=np.zeros(NG), gen=np.zeros(NG, dtype=int),
+                    alive=np.zeros(NG, dtype=bool), yielded=np.zeros(NG, dtype=bool),
+                    eroding=np.zeros(NG, dtype=bool), dust=np.zeros(NG, dtype=bool))
     th = math.radians(p.theta_deg)
     st.m[0], st.z[0] = m0, RE + p.zstart
     st.vx[0], st.vz[0] = p.velocity * math.cos(th), -p.velocity * math.sin(th)
@@ -464,16 +529,39 @@ def solid_radius(m, rho_body):
     return (3.0 * m / (4.0 * PI * rho_body)) ** (1.0 / 3.0)
 
 
-def projected_area(m, f, is_dust, rho_body, dust_radius):
+def shock_sharing_factor(e0, sep, rs, n_sep):
+    """Envelope factor (>= 1) that a freshly broken-up fragment still inherits from its parent.  [new; concept R8]
+
+    PHYSICS.  Immediately after a breakup all the fragments sit inside the parent's single bow shock, so together they
+    present roughly the parent's (large) cross-section to the air; the drag on each is its share of that big area.  The
+    fragments then drift apart sideways.  Once their lateral separation exceeds a few fragment radii each one has its
+    own bow shock and presents only its OWN (compact) area.  The fragment-cloud model treats the same transition
+    (Wheeler et al. 2017 [R8]); the separation criterion n_sep is calibrated here.
+
+    MODEL.  The factor starts at e0 (chosen at birth so the children's total area equals the parent's) and falls
+    linearly to 1 as the accumulated separation `sep` grows from 0 to n_sep * rs (rs = solid radius of this fragment):
+
+        factor = 1 + (e0 - 1) * clip(1 - sep / (n_sep * rs), 0, 1)
+
+    n_sep = inf disables the decay (fragments share the parent's area forever, the pre-2.5 behaviour)."""
+    if not np.isfinite(n_sep):
+        return e0
+    coherence = np.clip(1.0 - sep / (n_sep * rs), 0.0, 1.0)      # 1 = still in the common shock, 0 = fully separated
+    return 1.0 + (e0 - 1.0) * coherence
+
+
+def projected_area(m, f, e0, sep, is_dust, rho_body, dust_radius, n_sep):
     """Cross-sectional area each group presents to the airflow (m^2).  Also returns the solid radius.
 
-    * Ordinary group:  A = pi (r_solid * f)^2.  f = 1 for a compact sphere; f grows as the group spreads into a
-      pancake [lit R5, R6, R7].
-    * Dust group:      many small spheres of radius `dust_radius` (default 2 cm) share the group's mass; their total
-      cross-section is A = 3 m / (4 rho r_dust).  This large area-to-mass ratio makes dust decelerate and ablate
-      quickly, which deposits energy and produces flares.  [new; cal]"""
+    * Ordinary group:  A = pi (r_solid * f)^2 * envelope.
+         f        individual flattening (pancake) from the group's own yielding  [lit R5, R6, R7]
+         envelope shared-shock factor inherited from a recent breakup (see shock_sharing_factor)  [new]
+    * Dust group:      many small spheres of radius `dust_radius` share the group's mass; their total cross-section is
+      A = 3 m / (4 rho r_dust).  This large area-to-mass ratio makes dust decelerate and ablate quickly, which deposits
+      energy and produces flares.  Dust size follows the cm-sized particles of the erosion model of [R2]. [new; cal]"""
     rs = solid_radius(m, rho_body)
-    A = np.where(is_dust, 3.0 * m / (4.0 * rho_body * dust_radius), PI * rs * rs * f * f)
+    env = shock_sharing_factor(e0, sep, rs, n_sep)
+    A = np.where(is_dust, 3.0 * m / (4.0 * rho_body * dust_radius), PI * rs * rs * f * f * env)
     return A, rs
 
 
@@ -484,7 +572,7 @@ def drag_deceleration(rho, v, A, m, Cd):
 
 
 def ablation_mass_rate(rho, v, A, Lambda, q_loss, Q):
-    """Mass-loss rate dm/dt (kg/s, positive) from aerodynamic heating.
+    """Mass-loss rate dm/dt (kg/s, positive) from aerodynamic heating (VAPORISATION; the mass becomes light at once).
 
     The free-stream kinetic-energy flux is (1/2) rho v^3.  A fraction Lambda (<= 1; canonical 0.1 [R10]) of it heats the
     surface:  q_heat = Lambda * (1/2) rho v^3.  Surface radiation at the ablation temperature carries away q_loss =
@@ -496,13 +584,48 @@ def ablation_mass_rate(rho, v, A, Lambda, q_loss, Q):
     return np.maximum(qh - q_loss, 0.0) * A / Q
 
 
-def pancake_spreading_rate(yielding, v, rho, rho_body, rs, c_spread):
-    """Rate of change of the spread factor, df/dt (1/s).  [adapt R5, R6, R21; cal c_spread]
+def erosion_mass_rate(rho, v, A, q, S, is_dust, eta_kg_per_MJ, onset_frac):
+    """Mass-shedding rate dm/dt (kg/s, positive) by EROSION: quasi-continuous release of dust.  [lit R2 Eq. 7 form; cal]
 
-    A group whose loading exceeds its strength ("yielding") is squeezed and spreads laterally, like a pancake,
-    at a speed  dr/dt = c * v * sqrt(rho_air / rho_body).  Dividing by the solid radius turns this into growth of
-    the linear spread factor f.  Groups that are not yielding do not spread."""
-    return np.where(yielding, c_spread * v * np.sqrt(rho / rho_body) / rs, 0.0)
+    PHYSICS.  A fragment that is being squeezed beyond its strength does not only break into a few big pieces; it
+    also sheds a continuous stream of small grains (Borovicka, Spurny & Koten 2007 [R23]; Borovicka et al. 2020 [R2]).  The grains are NOT vaporised on release: they leave as dust particles that then decelerate and ablate
+    on their own, so their light comes later and is spread over their stopping time.  This is what produces the broad
+    "humps" seen in real light curves, instead of an instantaneous spike.
+
+    MODEL.  The same functional form as ablation, with the ablation coefficient sigma replaced by the erosion
+    coefficient eta [R2 Sect. 3.1]:
+        dm/dt = eta * rho * v^3 * A
+    eta is in kg/MJ (= s^2/km^2); 1 kg/MJ = 1e-6 s^2/m^2.  [R2] use 0.05-1 kg/MJ (e.g. 0.05-0.1 for cm-sized dust in
+    their worked example) against sigma = 0.005 kg/MJ for ablation.  Erosion starts when the loading reaches
+    `onset_frac` times the group's strength (1.0 = when it yields) and continues while the loading stays above that.
+    Dust groups never erode.  eta = 0 switches erosion off."""
+    eta = eta_kg_per_MJ * 1.0e-6                                   # kg/MJ  ->  kg/J  ==  s^2/m^2
+    active = (q >= onset_frac * S) & (~is_dust)
+    return np.where(active, eta * rho * v ** 3 * A, 0.0)
+
+
+def pancake_spreading_rate(yielding, v, rho, rho_body, rs, c_spread, q, S, overload):
+    """Rate of change of the individual flattening factor, df/dt (1/s).  [adapt R5, R6, R21; overload factor new]
+
+    A group whose loading exceeds its strength ("yielding") is squeezed and spreads laterally, like a pancake, at a
+    speed  dr/dt = c * v * sqrt(rho_air / rho_body).  Dividing by the solid radius turns this into growth of f.
+
+    OVERLOAD FACTOR (new in 2.5).  The lateral flow is driven by the part of the stress that the material cannot carry,
+    q - S, not by the full q.  A Bernoulli-type estimate of the lateral speed is sqrt((q - S)/rho_body) =
+    v*sqrt(rho_air/rho_body)*sqrt(1 - S/q).  So a body that is only just above its strength barely deforms, while one
+    loaded far above it (q >> S) deforms at the full rate.  This is what keeps small, strong fragments (loaded only
+    slightly beyond S) COMPACT instead of pancaking and being over-decelerated.  overload = False restores the full rate."""
+    base = c_spread * v * np.sqrt(rho / rho_body) / rs
+    if overload:
+        base = base * np.sqrt(np.clip(1.0 - S / np.maximum(q, 1.0e-30), 0.0, 1.0))
+    return np.where(yielding, base, 0.0)
+
+
+def lateral_dispersion_speed(v, rho, rho_body, c_spread):
+    """Speed (m/s) at which fragments drift apart sideways after a breakup:  c * v * sqrt(rho_air/rho_body).
+    The same scaling as the pancake spreading speed (and as the cloud dispersion speed of [R8, R21]); it is used only to
+    accumulate the separation `sep` that ends the shared-shock phase of a fragment."""
+    return c_spread * v * np.sqrt(rho / rho_body)
 
 
 def gravity_acceleration(x, z, r):
@@ -514,9 +637,9 @@ def gravity_acceleration(x, z, r):
 def choose_time_step(p, mdot, m, is_dust, a_drag, v, dfdt, f):
     """Pick the time step (s) so that no group changes too much in one step.
 
-    The step is the smallest of:  the user maximum p.dt;  3 % of the shortest mass-loss time (30 % for dust, which
-    burns fast by design);  2 % of the shortest deceleration time v/a;  5 % of the shortest spreading time f/(df/dt).
-    It is never smaller than p.dt_min."""
+    `mdot` is the TOTAL mass-loss rate (ablation + erosion).  The step is the smallest of:  the user maximum p.dt;
+    3 % of the shortest mass-loss time (30 % for dust, which burns fast by design);  2 % of the shortest deceleration
+    time v/a;  5 % of the shortest spreading time f/(df/dt).  It is never smaller than p.dt_min."""
     with np.errstate(divide="ignore", invalid="ignore"):
         d1 = np.min(np.where(mdot > 0, np.where(is_dust, 0.3, 0.03) * m / mdot, np.inf))
         d2 = np.min(np.where(a_drag > 0, 0.02 * v / a_drag, np.inf))
@@ -526,7 +649,7 @@ def choose_time_step(p, mdot, m, is_dust, a_drag, v, dfdt, f):
 
 @dataclass
 class StepUpdate:
-    """New state of the active groups after one step, plus the energy terms for the step."""
+    """New state of the active groups after one step, plus the energy and mass terms for the step."""
     mnew: np.ndarray
     xn: np.ndarray
     zn: np.ndarray
@@ -536,57 +659,79 @@ class StepUpdate:
     vn: np.ndarray
     altn: np.ndarray
     E_drag: np.ndarray   # work done on the air by drag during the step (J)
-    E_abl: np.ndarray    # kinetic energy carried off by ablated mass (J)
+    E_abl: np.ndarray    # kinetic energy carried off by VAPORISED (ablated) mass (J)
     E_dep: np.ndarray    # = E_drag + E_abl: energy deposited in the atmosphere (J)
     W_g: np.ndarray      # work done on the groups by gravity (J)
+    dm_ero: np.ndarray   # mass shed as dust by erosion this step (kg); NOT deposited - it goes to the dust pool
+    dm_abl: np.ndarray   # mass vaporised this step (kg)
 
 
-def advance_groups(p, dt, m, x, z, vx, vz, f, r, v, a_drag, mdot, dfdt, m_dead):
-    """Advance every active group by one step of length dt and book-keep the energy exchanged.  Returns StepUpdate.
+def advance_groups(p, dt, m, x, z, vx, vz, f, r, v, a_drag, mdot, mdot_ero, dfdt, m_dead):
+    """Advance every active group by one step of length dt and book-keep the energy and mass exchanged.
 
-    Mass:      exponential loss  m_new = m * exp(-mdot*dt/m)  (never negative, stable for fast ablation).  A group whose
-               mass falls below m_dead is treated as completely ablated (all of its mass is removed).
-    Velocity:  drag along the direction of motion plus gravity (explicit Euler).
-    Position:  advanced with the MEAN of the old and new velocity (second-order accurate).
-    Energy:    using the mean velocity makes the kinetic-energy bookkeeping exact:
-                   KE_new - KE_old  =  -E_drag + W_grav - E_abl
-               with E_drag = work against drag, E_abl = 1/2 dm v^2 carried away by ablated mass, W_grav = gravity work.
-    Spread:    f grows by df/dt*dt, limited to the pancake maximum f_max."""
+    MASS.   Ablation and erosion remove mass together with an exponential law, m_new = m * exp(-(mdot+mdot_ero)*dt/m)
+            (never negative, stable for fast loss).  The total loss is shared between the two channels in proportion to
+            their rates.  A group whose mass falls below m_dead is treated as completely gone.
+              * ablated mass  -> vaporises: its kinetic energy 1/2 dm v^2 is deposited in the air (E_abl).
+              * eroded mass   -> leaves as dust at the group's velocity.  No energy is deposited yet: the dust keeps its
+                kinetic energy and deposits it later by its own drag/ablation (see DustPool).
+    VELOCITY.  Drag along the direction of motion plus gravity (explicit Euler).
+    POSITION.  Advanced with the MEAN of the old and new velocity (second-order accurate).
+    ENERGY.   Using the mean velocity makes the kinetic-energy bookkeeping exact for the group:
+                  KE_new - KE_old = -E_drag + W_grav - E_abl - 1/2 dm_ero v^2
+              The last term is the kinetic energy handed to the dust pool.
+    SPREAD.   f grows by df/dt*dt, limited to the pancake maximum f_max."""
     gxv, gzv = gravity_acceleration(x, z, r)
-    dm = m * (-np.expm1(-mdot * dt / m))                     # mass ablated this step (exponential law)
-    mnew = m - dm
+    mdot_tot = mdot + mdot_ero
+    dm_tot = m * (-np.expm1(-mdot_tot * dt / m))             # total mass lost this step (exponential law)
+    mnew = m - dm_tot
     dead = mnew < m_dead                                     # essentially nothing left: remove the whole group
-    dm = np.where(dead, m, dm)
+    dm_tot = np.where(dead, m, dm_tot)
     mnew = np.where(dead, 0.0, mnew)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        share_ero = np.where(mdot_tot > 0, mdot_ero / mdot_tot, 0.0)    # fraction of the loss that is erosion
+    dm_ero = dm_tot * share_ero
+    dm_abl = dm_tot - dm_ero
     dvx_d, dvz_d = -a_drag * vx / v * dt, -a_drag * vz / v * dt        # velocity change from drag (opposes motion)
     vxn = vx + dvx_d + gxv * dt
     vzn = vz + dvz_d + gzv * dt
     vbx, vbz = 0.5 * (vx + vxn), 0.5 * (vz + vzn)            # mean velocity over the step
     E_drag = -mnew * (vbx * dvx_d + vbz * dvz_d)             # work done against drag = energy given to the air
-    E_abl = 0.5 * dm * v * v                                 # kinetic energy of the mass that was ablated
+    E_abl = 0.5 * dm_abl * v * v                             # kinetic energy of the mass that was vaporised
     W_g = mnew * (vbx * gxv + vbz * gzv) * dt                # work done by gravity
     E_dep = E_drag + E_abl
     xn, zn = x + vbx * dt, z + vbz * dt
     fn = np.minimum(f + dfdt * dt, p.f_max)
     vn = np.hypot(vxn, vzn)
     altn = np.hypot(xn, zn) - RE
-    return StepUpdate(mnew, xn, zn, vxn, vzn, fn, vn, altn, E_drag, E_abl, E_dep, W_g)
+    return StepUpdate(mnew, xn, zn, vxn, vzn, fn, vn, altn, E_drag, E_abl, E_dep, W_g, dm_ero, dm_abl)
 
 
-def radiative_efficiency(p, f_si, basis_si, v, m, A):
+def radiative_efficiency(p, f_si, basis_si, v, m, A, is_dust, rho_body):
     """Fraction eta of the deposited energy that is emitted as Si-band light, for each group.  [new blend; R2, R12, R13]
 
     Two limits are blended:
       * THIN  (small, meteor-like fragments):  eta_thin = tau(v, m), the published empirical fit [lit R2].  The fit is a
-        WHOLE-SPECTRUM efficiency [R2], so with the default tau_basis = 'bolometric' it is multiplied by f_si to give the Si-band
-        value (tau_basis = 'si' uses it directly as a Si-band efficiency, the pre-2.4 behaviour).
+        WHOLE-SPECTRUM efficiency [R2], so with the default tau_basis = 'bolometric' it is multiplied by f_si to give the
+        Si-band value (tau_basis = 'si' uses it directly as a Si-band efficiency, the pre-2.4 behaviour).
       * THICK (large, radiation-dominated clouds): eta_thick = eta_thick_bol * f_si, a bolometric efficiency that does
         not depend on speed (but is tapered to zero between 4 and 8 km/s so light ends when the body slows).
-    The blend weight is  w = r/(r + r_half), r = projected radius of the group, so big clouds are 'thick' and small
-    fragments are 'thin'.  [cal: eta_thick_bol = 0.20, r_half = 6 m, fitted to Chelyabinsk and TC3.]
-    The result is capped at eta_max (bolometric) so the model can never radiate more than a sane fraction."""
-    tau = tau_fit(v, m)
+    The blend weight is  w = r/(r + r_half), r = projected radius, so big clouds are 'thick' and small fragments 'thin'.
+    [cal: eta_thick_bol, r_half, fitted to Chelyabinsk and TC3.]  The result is capped at eta_max (bolometric).
+
+    DUST (new in 2.5).  The efficiency of a dust group is that of its INDIVIDUAL PARTICLES, not of the whole packet:
+      * tau(v, m) is evaluated with the mass of one dust particle (the fit depends on meteoroid mass; small grains are
+        less efficient, [R2] Sect. 3.1).
+      * the thin/thick radius is that of the whole DUST CLOUD (sum of the areas of all dust packets), so the result does
+        not depend on how finely the dust stream is divided into packets (dust_pool_dt)."""
     r_proj = np.sqrt(A / PI)
+    m_eff = m
+    if is_dust.any():
+        r_cloud = math.sqrt(float(A[is_dust].sum()) / PI)              # radius of the whole dust cloud
+        r_proj = np.where(is_dust, r_cloud, r_proj)
+        m_particle = 4.0 / 3.0 * PI * p.dust_radius ** 3 * rho_body    # mass of ONE dust grain
+        m_eff = np.where(is_dust, m_particle, m)
+    tau = tau_fit(v, m_eff)
     w_thick = r_proj / (r_proj + p.lum_r_half)
     eta_thin = tau if basis_si else tau * f_si
     eta_thick = p.eta_thick_bol * f_si * np.clip((v - 4.0e3) / 4.0e3, 0.0, 1.0)
@@ -605,6 +750,15 @@ def log_new_yields(st, ia, yl, t, alt, q, Si, events):
         st.yielded[ia[newly]] = True
 
 
+def log_new_erosion(st, ia, eroding_now, t, alt, q, Si, events):
+    """Record (once per group) the moment a group starts to shed dust by erosion."""
+    newly = eroding_now & ~st.eroding[ia]
+    if newly.any():
+        for j in np.flatnonzero(newly):
+            events.append(dict(kind="erosion", t=t, alt=alt[j], q=q[j], mass=st.m[ia][j], strength=Si[j], gen=int(st.gen[ia[j]])))
+        st.eroding[ia[newly]] = True
+
+
 def child_mass_shares(p):
     """Mass fractions of the children of one breakup: share of child k (k = 1..n) is proportional to k^-frag_index,
     normalised to 1.  With the default index 1 and 4 children the shares are 0.48, 0.24, 0.16, 0.12.  [new]"""
@@ -613,22 +767,30 @@ def child_mass_shares(p):
 
 
 def spawn_children(st, i, p, w_share, legacy_S, t_now, alt_now, q_now, events, m_min_eff):
-    """Break group i into n children plus a dust group (progressive fragmentation).  [new; concept R4, R8, R16]
+    """Break group i into n COMPACT children plus (optionally) a dust group.  [new; concept R4, R8, R16]
 
-    * Mass is conserved:  dust_frac of the parent goes to the dust group; the rest is shared among the children by
-      `w_share`.
-    * Children keep the parent's position and velocity (they separate later through differential drag).
-    * STRENGTH: a child of mass m_k gets  S_k = S_parent * (m_parent/m_k)^alpha  (Weibull size scaling: smaller pieces
-      are stronger because they contain fewer flaws) [lit form R8, R11].  If the deck gave strength_secondary/
-      tertiary/quaternary these override generations 1, 2, 3 (never below the parent's strength).
-    * AREA continuity: the spread factor of each child is chosen so that the children's total projected area is about
-      equal to the parent's, so the drag does not jump at the instant of breakup.
+    * MASS is conserved:  dust_frac of the parent goes to an instantly-released dust group (the "sudden release" of
+      [R2]; set dust_frac = 0 to rely on erosion alone); the rest is shared among the children by `w_share`.
+    * Children keep the parent's position and velocity (they separate later through lateral drift and differential drag).
+    * STRENGTH: a child of mass m_k gets  S_k = S_parent * (m_parent/m_k)^alpha  (Weibull-type size scaling) [lit form R8, R11].
+      If the deck gave strength_secondary/tertiary/quaternary these override generations 1, 2, 3 (never below the parent's
+      strength).  Observed strengths are bimodal rather than a smooth Weibull trend [R2], so the overrides are the
+      preferred way to reproduce a particular event.
+    * COMPACT FRAGMENTS (new in 2.5).  Each child starts COMPACT: its own flattening f = 1 (it has not yielded
+      individually yet), so it can pancake again only if ITS loading exceeds ITS strength.  To avoid a jump in drag at the
+      instant of breakup, the children together inherit the parent's cross-section through the shared-shock envelope
+      factor e0 (see shock_sharing_factor), chosen so that the children's areas add up to their mass share of the
+      parent's area:
+            A_k = pi r_k^2 e0_k = (m_k / m_parent) * A_parent    =>    e0_k = f_p^2 * env_p * (m_k/m_p)^(1/3)
+      As the children drift apart this envelope decays to 1 and each fragment then presents only its own small area.
     * Returns False (and does nothing) if there are not enough free slots or the smallest child would be lighter than
       m_min_eff = min(p.m_min_frag, p.m_min_frag_frac * m0); the caller then leaves the group as a pancake."""
     free = np.flatnonzero(~st.alive)
     n_child = int(p.n_fragments)
     need = n_child if p.dust_frac > 0 else n_child - 1
-    mp, fp, Sp, gp = st.m[i], st.f[i], st.S[i], st.gen[i]     # parent mass, spread, strength, generation
+    mp, fp, Sp, gp = st.m[i], st.f[i], st.S[i], st.gen[i]     # parent mass, flattening, strength, generation
+    rs_p = solid_radius(mp, p.density)
+    env_p = float(shock_sharing_factor(st.e0[i], st.sep[i], rs_p, p.n_sep))   # parent's current envelope factor
     m_solid = mp * (1.0 - p.dust_frac)
     if len(free) < need or m_solid * w_share[-1] < m_min_eff:
         return False
@@ -636,23 +798,27 @@ def spawn_children(st, i, p, w_share, legacy_S, t_now, alt_now, q_now, events, m
     xi_, zi_, vxi_, vzi_ = st.x[i], st.z[i], st.vx[i], st.vz[i]
     for k, s_ in enumerate(slots):
         mk = m_solid * w_share[k]
-        fk = max(1.0, fp * (mk / mp) ** (1.0 / 6.0))          # area-continuity spread factor
+        e0k = max(1.0, fp * fp * env_p * (mk / mp) ** (1.0 / 3.0))   # envelope giving area continuity (see docstring)
         gnew = gp + 1
         if gnew <= 3 and legacy_S[gnew - 1] is not None:      # deck override of the stage strength
             Sk = max(Sp, float(legacy_S[gnew - 1]))
-        else:                                                 # Weibull scaling
+        else:                                                 # Weibull-type scaling
             Sk = Sp * (mp / mk) ** p.weibull_alpha
         st.m[s_], st.x[s_], st.z[s_], st.vx[s_], st.vz[s_] = mk, xi_, zi_, vxi_, vzi_
-        st.f[s_], st.fb[s_], st.S[s_], st.gen[s_] = fk, fk, Sk, gnew
+        st.f[s_], st.fb[s_], st.e0[s_], st.sep[s_] = 1.0, 1.0, e0k, 0.0     # compact child, shared envelope, no drift yet
+        st.S[s_], st.gen[s_] = Sk, gnew
         st.alive[s_] = True
         st.yielded[s_] = False
+        st.eroding[s_] = False
         st.dust[s_] = False
-    if p.dust_frac > 0:                                       # the dust group takes the next free slot
+    if p.dust_frac > 0:                                       # the sudden-release dust group takes the next free slot
         d_ = free[n_child - 1]
         st.m[d_], st.x[d_], st.z[d_], st.vx[d_], st.vz[d_] = mp * p.dust_frac, xi_, zi_, vxi_, vzi_
-        st.f[d_], st.fb[d_], st.S[d_], st.gen[d_] = 1.0, np.inf, np.inf, gp + 1   # infinite strength: never yields/splits
+        st.f[d_], st.fb[d_], st.e0[d_], st.sep[d_] = 1.0, np.inf, 1.0, 0.0
+        st.S[d_], st.gen[d_] = np.inf, gp + 1                 # infinite strength: never yields/splits/erodes
         st.alive[d_] = True
         st.yielded[d_] = False
+        st.eroding[d_] = False
         st.dust[d_] = True
     events.append(dict(kind="split", t=t_now, alt=alt_now, q=q_now, mass=mp, strength=Sp, gen=gp))
     return True
@@ -694,7 +860,89 @@ def retire_groups(st, ia, up: StepUpdate, du, p, t, rec):
 
 
 # ========================================================================================
-# 9. RUN RECORDER  (ledgers, light-curve samples, dE/dh bins)
+# 9. THE DUST POOL  (turns a continuous stream of eroded mass into a modest number of dust groups)
+# ========================================================================================
+class DustPool:
+    """Collects the mass shed by erosion over a short time window and turns it into ONE dust group.
+
+    WHY.  Erosion produces dust continuously from every yielding group.  Tracking every grain, or a new dust group
+    every time step from every group, would be slow and would overflow the group array.  Instead, the mass shed by ALL
+    groups during a window of `dust_pool_dt` seconds (default 0.05 s, i.e. about 1 km of flight) is pooled and released
+    as a single dust group at the pool's mass-weighted mean position and velocity.  The group then decelerates and
+    ablates on its own like any other dust group (area-to-mass ratio set by dust_radius).
+
+    CONSERVATION.  Mass and momentum are conserved exactly.  Kinetic energy is conserved except for the small amount
+    lost by averaging slightly different velocities,
+          E_merge = sum(1/2 dm v_i^2) - 1/2 M |v_mean|^2   (>= 0),
+    which is added to the deposited-energy ledger so that the total energy closure stays exact."""
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.M = 0.0            # pooled mass (kg)
+        self.Mx = self.Mz = 0.0     # sum of dm * position
+        self.Mvx = self.Mvz = 0.0   # sum of dm * velocity  (= momentum)
+        self.Mt = 0.0           # sum of dm * release time
+        self.KE_ref = 0.0       # sum of 1/2 dm v^2 of the contributions (kinetic energy handed over by the parents)
+        self.t_first = None     # time of the first contribution to this pool
+
+    def add(self, dm, x, z, vx, vz, t):
+        """Add the mass shed by every group this step (arrays), released at time t with the groups' own state."""
+        s = float(dm.sum())
+        if s <= 0.0:
+            return
+        self.M += s
+        self.Mx += float((dm * x).sum())
+        self.Mz += float((dm * z).sum())
+        self.Mvx += float((dm * vx).sum())
+        self.Mvz += float((dm * vz).sum())
+        self.KE_ref += 0.5 * float((dm * (vx * vx + vz * vz)).sum())
+        self.Mt += s * t
+        if self.t_first is None:
+            self.t_first = t
+
+
+def flush_dust_pool(st, pool: DustPool, p, rec, t_now):
+    """Turn the pooled eroded mass into a dust group (if a slot is free) and reset the pool.
+
+    The dust group starts at the pool's mass-weighted mean position, advanced along the mean velocity from the mean
+    release time to now, with the pool's mean velocity.  If no slot is free the pooled mass is vaporised on the spot
+    (all of its kinetic energy is deposited) and counted in rec.dust_overflow_kg, which raises a warning."""
+    M = pool.M
+    if M <= 0.0:
+        return
+    xb, zb = pool.Mx / M, pool.Mz / M
+    vxb, vzb = pool.Mvx / M, pool.Mvz / M
+    dtm = t_now - pool.Mt / M                                   # how long ago, on average, the dust was released
+    x_new, z_new = xb + vxb * dtm, zb + vzb * dtm
+    ke_packet = 0.5 * M * (vxb * vxb + vzb * vzb)
+    free = np.flatnonzero(~st.alive)
+    alt_new = float(np.hypot(x_new, z_new) - RE)
+    bi = int(np.clip(alt_new / rec.bin_w, 0, rec.nb - 1))
+    if len(free) == 0:                                          # no slot: burn the pool in place (rare; flagged)
+        rec.E_dep_tot += pool.KE_ref
+        rec.dep_bins[bi] += pool.KE_ref
+        rec.m_abl_tot += M
+        rec.dust_overflow_kg += M
+    else:
+        i = free[0]
+        st.m[i], st.x[i], st.z[i], st.vx[i], st.vz[i] = M, x_new, z_new, vxb, vzb
+        st.f[i], st.fb[i], st.e0[i], st.sep[i] = 1.0, np.inf, 1.0, 0.0
+        st.S[i], st.gen[i] = np.inf, 0
+        st.alive[i] = True
+        st.yielded[i] = False
+        st.eroding[i] = False
+        st.dust[i] = True
+        e_merge = pool.KE_ref - ke_packet                       # >= 0: energy lost by averaging the velocities
+        rec.E_dep_tot += e_merge
+        rec.E_merge_tot += e_merge
+        rec.dep_bins[bi] += e_merge
+    pool.reset()
+
+
+# ========================================================================================
+# 10. RUN RECORDER  (ledgers, light-curve samples, dE/dh bins)
 # ========================================================================================
 class RunRecorder:
     """Collects everything we want to report while the loop runs."""
@@ -706,11 +954,16 @@ class RunRecorder:
         self.rad_bins = np.zeros(self.nb)                    # Si-band energy radiated in each altitude bin (J)
         self.T, self.L_si, self.P, self.ALT, self.V, self.M, self.N, self.Q = [], [], [], [], [], [], [], []
         self.P_drag, self.P_abl, self.L_dust = [], [], []   # which channel deposits the energy / how much light is from dust
+        self.ERO = []                                        # erosion (dust-production) rate, kg/s
         self.t_abl_onset, self.alt_abl_onset = None, float('nan')   # first time any group ablates
-        self.events = []                                     # yield and split events
+        self.events = []                                     # yield, erosion and split events
         self.retired = []                                    # groups that left the simulation with mass
         self.E_dep_tot = self.E_rad_tot = self.W_g_tot = 0.0  # running energy totals
         self.KE_retired = self.M_retired = 0.0
+        self.m_abl_tot = 0.0                                 # total mass vaporised (for the mass ledger)
+        self.m_eroded_tot = 0.0                              # total mass shed as dust by erosion
+        self.E_merge_tot = 0.0                               # energy lost by merging eroded mass into dust groups
+        self.dust_overflow_kg = 0.0                          # eroded mass that had no free slot
         self.split_refused = 0
         self.n_groups_max = 1
         self.a_max = 0.0                                     # largest deceleration of any non-dust group (m/s^2)
@@ -723,6 +976,8 @@ class RunRecorder:
         self.E_dep_tot += E_dep_s
         self.W_g_tot += W_g_s
         self.E_rad_tot += float(E_rad_si.sum())
+        self.m_abl_tot += float(up.dm_abl.sum())
+        self.m_eroded_tot += float(up.dm_ero.sum())
         # dE/dh: add each group's deposited / radiated energy to the altitude bin it occupied at the start of the step
         bi = np.clip((alt / self.bin_w).astype(int), 0, self.nb - 1)
         np.add.at(self.dep_bins, bi, up.E_dep)
@@ -747,6 +1002,7 @@ class RunRecorder:
         self.P_drag.append(float(up.E_drag.sum()) / dt)
         self.P_abl.append(float(up.E_abl.sum()) / dt)
         self.L_dust.append(float(E_rad_si[du].sum()) / dt)
+        self.ERO.append(float(up.dm_ero.sum()) / dt)
         if self.t_abl_onset is None and mdot.max() > 0:      # ablation begins: remember when and where
             self.t_abl_onset = t - dt
             self.alt_abl_onset = float(alt[int(np.argmax(mdot))])
@@ -754,7 +1010,7 @@ class RunRecorder:
 
 
 # ========================================================================================
-# 10. POST-PROCESSING
+# 11. POST-PROCESSING
 # ========================================================================================
 def relax_light_curve(L_si, T, tstart, t_cool):
     """Optional first-order radiative relaxation of the light curve (energy conserving).  [new]
@@ -770,7 +1026,7 @@ def relax_light_curve(L_si, T, tstart, t_cool):
 
 
 def deposition_profile_metrics(dep_bins, bin_w):
-    """Characterise the dE/dh profile.  Returns (altitudes, dE/dh smoothed, i_peak, i_lo, i_hi, i_half_energy).
+    """Characterise the dE/dh profile.  Returns (altitudes, dE/dh, smoothed, i_peak, i_lo, i_hi, i_half_energy).
 
     dE/dh is smoothed with a 3-bin boxcar.  i_lo/i_hi bound the contiguous region around the peak where dE/dh is at
     least half of the peak value (the 'half-energy range').  i_half_energy is the altitude bin above which half of the
@@ -791,19 +1047,24 @@ def deposition_profile_metrics(dep_bins, bin_w):
     return alt_c, dEdh, sm, ipk, lo, hi, ih
 
 
-def build_summary(p, st, rec: RunRecorder, T_, L_si, L_bol, ALT, V_, KE0, m0, f_si, wall0):
-    """Collect headline numbers, energy-closure check and warnings into one dictionary."""
+def build_summary(p, st, rec: RunRecorder, pool: DustPool, T_, L_si, L_bol, ALT, V_, KE0, m0, f_si, wall0):
+    """Collect headline numbers, the energy and mass closure checks, and warnings into one dictionary."""
     dts = np.diff(np.concatenate([[p.tstart], T_])) if len(T_) else np.array([])
     E_rad_si_tot = float((L_si * dts).sum()) if len(T_) else 0.0
     # kinetic energy still carried by groups that are alive at the end (only non-zero if tstop was reached)
     ke_end_active = float(sum(0.5 * st.m[k] * (st.vx[k] ** 2 + st.vz[k] ** 2) for k in np.flatnonzero(st.alive)))
+    ke_end_active += pool.KE_ref                              # eroded mass still waiting in the pool
     # ENERGY CLOSURE: KE0 + gravity work = deposited + KE left behind (retired groups + still-flying groups)
     closure = (KE0 + rec.W_g_tot - rec.E_dep_tot - rec.KE_retired - ke_end_active) / KE0
+    # MASS CLOSURE: initial mass = vaporised + retired survivors + still in flight (eroded mass only MOVES between groups)
+    m_alive_end = float(st.m[st.alive].sum()) + pool.M
+    mass_closure = (m0 - rec.m_abl_tot - rec.M_retired - m_alive_end) / m0
     alt_c, dEdh, sm, ipk, lo, hi, ih = deposition_profile_metrics(rec.dep_bins, rec.bin_w)
     ipl = int(np.argmax(L_si)) if len(L_si) else 0
     lit_end = np.flatnonzero(L_si > 0.01 * L_si.max()) if len(L_si) else np.array([], dtype=int)     # last time above 1 % of peak
     lit_start = np.flatnonzero(L_si > 1e-6 * L_si.max()) if len(L_si) else np.array([], dtype=int)   # first time above 1e-6 of peak
     first_yield = next((e for e in rec.events if e["kind"] == "yield"), None)
+    first_ero = next((e for e in rec.events if e["kind"] == "erosion"), None)
     retired = rec.retired
     summary = dict(
         KE0_J=KE0, KE0_kt=KE0 / JKT, m0=m0,
@@ -829,14 +1090,16 @@ def build_summary(p, st, rec: RunRecorder, T_, L_si, L_bol, ALT, V_, KE0, m0, f_
         first_yield_alt_km=first_yield["alt"] / 1e3 if first_yield else float("nan"),
         first_yield_q_MPa=first_yield["q"] / 1e6 if first_yield else float("nan"),
         first_yield_t=first_yield["t"] if first_yield else float("nan"),
+        first_erosion_alt_km=first_ero["alt"] / 1e3 if first_ero else float("nan"),
         n_split_events=sum(1 for e in rec.events if e["kind"] == "split"),
         split_refused=rec.split_refused, n_groups_max=rec.n_groups_max,
+        eroded_mass_frac=rec.m_eroded_tot / m0, dust_overflow_kg=rec.dust_overflow_kg, E_merge_J=rec.E_merge_tot,
         q_max_MPa=rec.q_peak / 1e6, alt_q_max_km=rec.alt_q_peak / 1e3, max_decel_g=rec.a_max / G0,
         mass_survived_kg=rec.M_retired, mass_survived_frac=rec.M_retired / m0,
         mass_survived_solid_frac=sum(r["mass"] for r in retired if not r["dust"]) / m0,
         mass_survived_dust_frac=sum(r["mass"] for r in retired if r["dust"]) / m0,
         ground_ke_J=float(sum(r["ke"] for r in retired if r["ground"])),
-        energy_closure=closure, reached_tstop=bool(st.alive.any()),
+        energy_closure=closure, mass_closure=mass_closure, reached_tstop=bool(st.alive.any()),
         steps=rec.nsteps, wall_s=time.time() - wall0,
         duration_s=float(T_[-1] - p.tstart) if len(T_) else 0.0,
         retired=retired,
@@ -844,8 +1107,12 @@ def build_summary(p, st, rec: RunRecorder, T_, L_si, L_bol, ALT, V_, KE0, m0, f_
     warns = []
     if abs(closure) > 1e-6:
         warns.append(f"energy ledger closure {closure:.1e} exceeds 1e-6")
+    if abs(mass_closure) > 1e-9:
+        warns.append(f"mass ledger closure {mass_closure:.1e} exceeds 1e-9")
     if rec.split_refused:
         warns.append(f"{rec.split_refused} breakup(s) refused (group cap max_groups={p.max_groups} or smallest child < {min(p.m_min_frag, p.m_min_frag_frac*m0):.3g} kg) - raise max_groups or lower m_min_frag_frac?")
+    if rec.dust_overflow_kg > 0:
+        warns.append(f"{rec.dust_overflow_kg:.3g} kg of eroded dust had no free group slot and was vaporised in place - raise max_groups or dust_pool_dt")
     if summary["reached_tstop"]:
         warns.append(f"stopped at tstop={p.tstop:.0f} s with groups still in flight")
     if summary["E_dep_kt"] < 0.5 * summary["KE0_kt"]:
@@ -855,10 +1122,10 @@ def build_summary(p, st, rec: RunRecorder, T_, L_si, L_bol, ALT, V_, KE0, m0, f_
 
 
 # ========================================================================================
-# 11. THE DRIVER: run_bolide
+# 12. THE DRIVER: run_bolide
 # ========================================================================================
 def run_bolide(p: BolumParams, verbose=False) -> BolumResult:
-    """Simulate one entry event and return a BolumResult.  Reads as the 10-step recipe in the module docstring."""
+    """Simulate one entry event and return a BolumResult.  Reads as the recipe in the module docstring."""
     wall0 = time.time()
     # ---------- one-time set-up ----------
     rho_b = p.density
@@ -872,64 +1139,84 @@ def run_bolide(p: BolumParams, verbose=False) -> BolumResult:
     legacy_S = [p.strength_secondary, p.strength_tertiary, p.strength_quaternary]
     st = make_initial_state(p, m0)
     rec = RunRecorder(p)
+    pool = DustPool()                                             # collects eroded mass between dust-group releases
     KE0 = 0.5 * m0 * p.velocity ** 2                              # initial kinetic energy
     t = p.tstart
 
     # ---------- time loop: one pass = one time step for all groups that are alive ----------
-    while st.alive.any() and t < p.tstop:
+    while (st.alive.any() or pool.M > 0) and t < p.tstop:
+        if not st.alive.any():                                    # everything left but pooled dust: release it now
+            flush_dust_pool(st, pool, p, rec, t)
+            continue
         ia = np.flatnonzero(st.alive)                             # indices of the active groups
         n_alive_before = int(st.alive.sum())
         mi, xi, zi = st.m[ia], st.x[ia], st.z[ia]
         vxi, vzi, fi, Si = st.vx[ia], st.vz[ia], st.f[ia], st.S[ia]
+        e0i, sepi = st.e0[ia], st.sep[ia]
         du = st.dust[ia]
 
         # 1. local environment: altitude, speed, air density, stagnation-pressure loading
         ri, alt, vi, rho, q = local_environment(xi, zi, vxi, vzi)
-        # 2. geometry: projected area (pancake growth / dust)
-        A, rs = projected_area(mi, fi, du, rho_b, p.dust_radius)
-        # 3. forces and heating: drag deceleration and ablation rate
+        # 2. geometry: projected area (own flattening x shared-shock envelope, or dust cross-section)
+        A, rs = projected_area(mi, fi, e0i, sepi, du, rho_b, p.dust_radius, p.n_sep)
+        # 3. forces, heating and erosion: drag deceleration, vaporisation rate, dust-shedding rate
         F, a_dr = drag_deceleration(rho, vi, A, mi, p.Cd)
         mdot = ablation_mass_rate(rho, vi, A, p.Lambda, q_loss, p.L_ablation)
+        mdot_ero = erosion_mass_rate(rho, vi, A, q, Si, du, p.eta_erosion, p.erosion_onset_frac)
         # 4. yield check: loading >= strength -> the group yields, logs the event, and spreads sideways
         yl = q >= Si
         log_new_yields(st, ia, yl, t, alt, q, Si, rec.events)
-        dfdt = pancake_spreading_rate(yl, vi, rho, rho_b, rs, p.c_spread)
+        log_new_erosion(st, ia, mdot_ero > 0, t, alt, q, Si, rec.events)
+        dfdt = pancake_spreading_rate(yl, vi, rho, rho_b, rs, p.c_spread, q, Si, p.spread_overload)
         # 5. time step
-        dt = choose_time_step(p, mdot, mi, du, a_dr, vi, dfdt, fi)
+        dt = choose_time_step(p, mdot + mdot_ero, mi, du, a_dr, vi, dfdt, fi)
         # 6. advance mass, velocity, position, spread; compute the energy given to the atmosphere
-        up = advance_groups(p, dt, mi, xi, zi, vxi, vzi, fi, ri, vi, a_dr, mdot, dfdt, m_dead)
+        up = advance_groups(p, dt, mi, xi, zi, vxi, vzi, fi, ri, vi, a_dr, mdot, mdot_ero, dfdt, m_dead)
+        # 6b. lateral drift: fragments move apart, which ends their shared-shock phase
+        sep_new = sepi + lateral_dispersion_speed(vi, rho, rho_b, p.c_spread) * dt
         # 7. radiation: Si-band energy emitted this step
-        eta = radiative_efficiency(p, f_si, basis_si, vi, mi, A)
+        eta = radiative_efficiency(p, f_si, basis_si, vi, mi, A, du, rho_b)
         E_rad_si = eta * up.E_dep
         # 8. record ledgers, dE/dh bins, light-curve samples
         t += dt
         rec.record_step(t, dt, alt, vi, q, a_dr, du, mi, up, E_rad_si, n_alive_before, mdot)
         # commit the new state of the active groups
         st.m[ia], st.x[ia], st.z[ia], st.vx[ia], st.vz[ia], st.f[ia] = up.mnew, up.xn, up.zn, up.vxn, up.vzn, up.fn
+        st.sep[ia] = sep_new
+        # 8b. the dust shed by erosion this step goes into the pool, with the shedding groups' start-of-step state
+        pool.add(up.dm_ero, xi, zi, vxi, vzi, t - dt)
         # 9. retire groups that burned up, hit the ground, or dropped below luminous speed
         retire_groups(st, ia, up, du, p, t, rec)
-        # 10. split groups that have spread enough (progressive fragmentation + dust release)
+        # 10. split groups that have spread enough (progressive fragmentation + sudden dust release)
         rec.split_refused += split_spread_groups(st, p, w_share, legacy_S, t, rec.events, m_min_eff)
+        # 11. release the pooled dust as a dust group once the pooling window has elapsed (or nothing else is left).
+        #     The window widens (up to 8x) as the group array fills, so a huge, weak body cannot run out of slots and have
+        #     to vaporise its dust on the spot; below 50 % occupancy the window is exactly dust_pool_dt.
+        if pool.M > 0:
+            fill = float(st.alive.sum()) / len(st.alive)
+            window = p.dust_pool_dt * (1.0 + 7.0 * min(max((fill - 0.5) / 0.45, 0.0), 1.0))
+            if (t - pool.t_first) >= window or not st.alive.any():
+                flush_dust_pool(st, pool, p, rec, t)
 
     # ---------- assemble the outputs ----------
     T_ = np.array(rec.T); L_si = np.array(rec.L_si); P_ = np.array(rec.P); ALT = np.array(rec.ALT)
     if p.t_cool > 0.0 and len(T_) > 1:
         L_si = relax_light_curve(L_si, T_, p.tstart, p.t_cool)
     L_bol = L_si / f_si                                           # bolometric = Si-band / in-band blackbody fraction
-    summary, alt_c, dEdh = build_summary(p, st, rec, T_, L_si, L_bol, ALT, np.array(rec.V), KE0, m0, f_si, wall0)
+    summary, alt_c, dEdh = build_summary(p, st, rec, pool, T_, L_si, L_bol, ALT, np.array(rec.V), KE0, m0, f_si, wall0)
     summary["t_ablation_onset"] = rec.t_abl_onset if rec.t_abl_onset is not None else float("nan")
     summary["alt_ablation_onset_km"] = rec.alt_abl_onset / 1e3
     res = BolumResult(p, T_, L_si, L_bol, P_, ALT, np.array(rec.V), np.array(rec.M), np.array(rec.N),
                       np.array(rec.Q), L_si / np.maximum(P_, 1e-30), rec.events, alt_c, dEdh, rec.rad_bins / rec.bin_w, summary,
-                      P_drag=np.array(rec.P_drag), P_abl=np.array(rec.P_abl), L_si_dust=np.array(rec.L_dust))
-    res.features, lc_stats = analyze_light_curve(res)          # 15. light-curve feature analysis (new in 2.3)
+                      P_drag=np.array(rec.P_drag), P_abl=np.array(rec.P_abl), L_si_dust=np.array(rec.L_dust),
+                      ero_rate=np.array(rec.ERO))
+    res.features, lc_stats = analyze_light_curve(res)          # light-curve feature analysis
     summary.update(lc_stats)
     return res
 
 
-
 # ========================================================================================
-# 11b. LIGHT-CURVE FEATURE ANALYSIS  (new in 2.3; reads the finished run, changes no physics)
+# 12b. LIGHT-CURVE FEATURE ANALYSIS  (new in 2.3; reads the finished run, changes no physics)
 # ========================================================================================
 def _moving_average(y, n):
     """Boxcar smoothing with edge padding (n samples)."""
@@ -1011,8 +1298,8 @@ def analyze_light_curve(res, k_flare=3.0, min_rise=1.25, bump_min=0.04):
             extra = f" Light grew x{ratio:.1f} between first yield and this breakup (pancake spreading)."
         add("first_breakup", "B", sp1["t"], "stylized",
             f"Spread factor reached f_split = {p.f_split:g}: the body breaks into {p.n_fragments} children plus {p.dust_frac*100:.0f} % of its mass as dust. "
-            f"The dust has a large area-to-mass ratio, decelerates and ablates within a fraction of a second, which makes a sharp flare. "
-            f"The instantaneous release is a model simplification.{extra}")
+            f"Dust has a large area-to-mass ratio and decelerates and ablates within a fraction of a second. Most dust now comes from continuous erosion, so "
+            f"this instantaneous part is small and the flare is built mainly by growing area and erosion.{extra}")
 
     # ---- 4/5. flares and bumps from the log-slope of the light curve ----
     flares = []
@@ -1156,7 +1443,7 @@ def analyze_light_curve(res, k_flare=3.0, min_rise=1.25, bump_min=0.04):
 
 
 # ========================================================================================
-# 12. COMMAND-LINE REPORT
+# 13. COMMAND-LINE REPORT
 # ========================================================================================
 def format_report(res: BolumResult, max_events=12):
     """Human-readable run report (printed to the terminal and saved as run_report.txt)."""
@@ -1172,7 +1459,10 @@ def format_report(res: BolumResult, max_events=12):
     add(f"   KE0             {s['KE0_J']:.4e} J = {s['KE0_kt']:.4f} kt TNT")
     add(f"   strength        S0 = {p.strength0()/1e6:.4f} MPa  (loading = rho*v^2, stagnation pressure); Weibull alpha = {p.weibull_alpha}")
     add(f"   ablation        Lambda = {p.Lambda}  Q = {p.L_ablation:.2e} J/kg  -> sigma = Lambda/(2Q) = {p.Lambda/(2*p.L_ablation)*1e6:.4f} s^2/km^2")
-    add(f"   fragmentation   {p.n_fragments} children/breakup, dust {p.dust_frac*100:.0f}% (r = {p.dust_radius*100:.1f} cm), spread c = {p.c_spread}, f_split = {p.f_split}, f_max = {p.f_max}")
+    add(f"   fragmentation   {p.n_fragments} children/breakup, instant dust {p.dust_frac*100:.0f}% (grain r = {p.dust_radius*100:.1f} cm), spread c = {p.c_spread}"
+        f"{' x sqrt(1-S/q)' if p.spread_overload else ''}, f_split = {p.f_split}, f_max = {p.f_max}")
+    add(f"   erosion         eta = {p.eta_erosion:g} kg/MJ (onset at {p.erosion_onset_frac:g} x strength), dust pooled every {p.dust_pool_dt:g} s;  "
+        f"shared-shock separation n_sep = {p.n_sep:g} radii;  max groups {p.max_groups}")
     add(f"                   smallest allowed child = min({p.m_min_frag:g} kg, {p.m_min_frag_frac:g} x m0) = {min(p.m_min_frag, p.m_min_frag_frac*s['m0']):.3g} kg")
     add(f"   sensor          band {p.sensor_lo_um}-{p.sensor_hi_um} um at T_rad = {p.T_rad:.0f} K -> f_si = {s['band_fraction']:.4f}   "
         f"(L_bol = L_si / f_si);  tau basis = {p.tau_basis}")
@@ -1180,6 +1470,7 @@ def format_report(res: BolumResult, max_events=12):
     add(" FRAGMENTATION")
     add(f"   first yield     alt {s['first_yield_alt_km']:.2f} km  at loading {s['first_yield_q_MPa']:.3f} MPa  (t = {s['first_yield_t']:.3f} s)")
     add(f"   breakups        {s['n_split_events']} (refused: {s['split_refused']});  max simultaneous groups {s['n_groups_max']}")
+    add(f"   erosion         first at {s['first_erosion_alt_km']:.1f} km;  {100*s['eroded_mass_frac']:.1f}% of the initial mass was shed as dust (it then deposits its energy as dust groups)")
     add(f"   max loading     {s['q_max_MPa']:.2f} MPa at {s['alt_q_max_km']:.1f} km;   max deceleration of solid groups {s['max_decel_g']:.1f} g")
     if res.events:
         add("   first events:      kind    t(s)   alt(km)  loading(MPa)    mass(kg)  strength(MPa)  gen")
@@ -1191,7 +1482,7 @@ def format_report(res: BolumResult, max_events=12):
     add(f"   deposited       {s['E_dep_J']:.4e} J = {s['E_dep_kt']:.3f} kt  ({100*s['E_dep_kt']/s['KE0_kt']:.2f}% of KE0; gravity work adds a little)")
     add(f"   dE/dh           peak {s['peak_dEdh_kt_per_km']:.1f} kt/km at {s['alt_peak_dEdh_km']:.1f} km;  half-peak range {s['half_range_km'][0]:.1f}-{s['half_range_km'][1]:.1f} km;  "
         f"half of the energy deposited above {s['alt_half_energy_km']:.1f} km")
-    add(f"   ledger closure  (KE0 + W_grav - E_dep - KE_left)/KE0 = {s['energy_closure']:.2e}")
+    add(f"   ledger closure  energy (KE0 + W_grav - E_dep - KE_left)/KE0 = {s['energy_closure']:.2e};  mass (m0 - vaporised - survivors - in flight)/m0 = {s['mass_closure']:.2e}")
     add(" LIGHT")
     add(f"   first light     L_si > 1e-6 of peak at {s['alt_first_light_km']:.1f} km (t = {s['t_first_light']:.2f} s);  luminous end (L < 1% of peak) at {s['alt_end_lum_km']:.1f} km")
     add(f"   peak            L_si = {s['peak_L_si_W']:.3e} W  ({s['peak_I_si_W_sr']:.3e} W/sr)   L_bol = {s['peak_L_bol_W']:.3e} W")
@@ -1238,7 +1529,7 @@ def format_report(res: BolumResult, max_events=12):
 
 
 # ========================================================================================
-# 13. OUTPUT FILES
+# 14. OUTPUT FILES
 # ========================================================================================
 def make_header(p: BolumParams):
     """One-line description of the event, printed at the top of every plot."""
@@ -1255,11 +1546,11 @@ def write_outputs(outdir, res: BolumResult):
         for fl in fields(BolumParams):
             fh.write(f"{fl.name:22s} {getattr(p, fl.name)}\n")
     with open(os.path.join(outdir, "bolide_out.dat"), "w") as fh:
-        fh.write("# time_s  alt_km  v_kms  mass_kg  n_groups  P_dep_W  L_si_W  L_bol_W  eta_si  loading_max_Pa  P_drag_W  P_abl_W  L_si_dust_W\n")
+        fh.write("# time_s  alt_km  v_kms  mass_kg  n_groups  P_dep_W  L_si_W  L_bol_W  eta_si  loading_max_Pa  P_drag_W  P_abl_W  L_si_dust_W  erosion_kg_s\n")
         for k in range(len(res.t)):
             fh.write(f"{res.t[k]:.5f} {res.alt[k]/1e3:.4f} {res.v[k]/1e3:.4f} {res.mass[k]:.5e} {res.n_groups[k]:d} "
                      f"{res.P_dep[k]:.5e} {res.L_si[k]:.5e} {res.L_bol[k]:.5e} {res.eta_eff[k]:.5f} {res.q_max[k]:.5e} "
-                     f"{res.P_drag[k]:.5e} {res.P_abl[k]:.5e} {res.L_si_dust[k]:.5e}\n")
+                     f"{res.P_drag[k]:.5e} {res.P_abl[k]:.5e} {res.L_si_dust[k]:.5e} {res.ero_rate[k]:.5e}\n")
     with open(os.path.join(outdir, "power_vs_time.dat"), "w") as fh:
         fh.write("# L_si_W  time_s  L_bol_W\n")
         for k in range(len(res.t)):
@@ -1289,7 +1580,7 @@ def write_outputs(outdir, res: BolumResult):
 
 
 # ========================================================================================
-# 14. STANDARDIZED PLOTTING
+# 15. STANDARDIZED PLOTTING
 # ========================================================================================
 C_SI, C_BOL, C_DEP, C_PUB, C_BRK, C_SAT = "#1f77b4", "#ff7f0e", "black", "crimson", "seagreen", "purple"
 
@@ -1323,6 +1614,7 @@ def model_metric_rows(res):
         ("deposited energy (kt)", f"{s['E_dep_kt']:.4g}", "", None),
         ("first yield alt (km)", f"{s['first_yield_alt_km']:.1f}", "", None),
         ("breakups", f"{s['n_split_events']}", "", None),
+        ("eroded to dust (% of m0)", f"{100*s['eroded_mass_frac']:.0f}%", "", None),
         ("peak dE/dh (kt/km @ km)", f"{s['peak_dEdh_kt_per_km']:.3g} @ {s['alt_peak_dEdh_km']:.1f}", "", None),
         ("half-peak range (km)", f"{s['half_range_km'][0]:.1f}-{s['half_range_km'][1]:.1f}", "", None),
         ("peak L_Si (W)", f"{s['peak_L_si_W']:.2e}", "", None),
@@ -1601,7 +1893,7 @@ def plot_outputs(outdir, res: BolumResult, ref=None, rows=None, sat_W=None, titl
 
 
 # ========================================================================================
-# 15. MAIN
+# 16. MAIN
 # ========================================================================================
 def main(argv=None):
     ap = argparse.ArgumentParser(description=f"bolum v{__version__} bolide model")

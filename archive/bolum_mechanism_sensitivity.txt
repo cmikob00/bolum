@@ -1,0 +1,20 @@
+bolum v2.5.0 - sensitivity of Chelyabinsk and Kosice to each new mechanism (from bolum_diagnostics.py, section K)
+
+=== K. sensitivity to the new mechanisms (one switched off at a time) ===
+     configuration                           E_rad kt   peak L W   @km dEdh pk km  kt/km   half range  eroded% solid surv% groups
+     baseline (all on)                           89.7   3.61e+14  29.4       28.8    101  27.2- 32.2       76        0.40    473
+     no erosion (eta = 0)                        62.0   3.09e+14  31.8       26.8     65  24.2- 29.2        0       10.05    512
+     no overload scaling                         86.3   3.16e+14  31.1       30.8     96  29.2- 33.8       66        1.61    512
+     no shared-shock decay (n_sep = inf)         91.4   5.03e+14  29.1       28.8    135  27.8- 31.2       80        0.21    119
+     no instant dust (dust_frac = 0)             88.8   4.02e+14  28.3       28.2    106  27.2- 30.8       88        0.47    470
+     erosion, overload, decay all off            70.9   2.24e+14  28.9       28.8    110  27.2- 30.8        0       11.72    105
+PASS  erosion matters: switching it off cuts the radiated energy and moves the deposition peak: E_rad 62.0 vs 89.7 kt
+PASS  overload scaling keeps the deposition peak from being pushed too deep/high (<=3 km shift): 30.8 vs 28.8 km
+     Kosice luminous end height with each mechanism removed (published 17 km):
+       baseline (all on)                      end  24.6 km   peak at  31.8 km   solid survivors   6.7%
+       no erosion (eta = 0)                   end  20.3 km   peak at  31.5 km   solid survivors  21.6%
+       no overload scaling                    end  21.6 km   peak at  32.5 km   solid survivors  15.5%
+       no shared-shock decay (n_sep = inf)    end  27.8 km   peak at  35.2 km   solid survivors   8.0%
+       no instant dust (dust_frac = 0)        end  23.9 km   peak at  32.2 km   solid survivors   9.0%
+       erosion, overload, decay all off       end  27.6 km   peak at  35.5 km   solid survivors  26.2%
+

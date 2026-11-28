@@ -1,5 +1,5 @@
 ====================================================================================================
- bolum v2.4.0 run report
+ bolum v11.2 run report
 ====================================================================================================
  INPUT
    body            d = 1.800 m   m0 = 1.0077e+04 kg   rho = 3300 kg/m3
@@ -7,127 +7,130 @@
    KE0             1.5430e+12 J = 0.3688 kt TNT
    strength        S0 = 0.3300 MPa  (loading = rho*v^2, stagnation pressure); Weibull alpha = 0.4
    ablation        Lambda = 0.05  Q = 5.00e+06 J/kg  -> sigma = Lambda/(2Q) = 0.0050 s^2/km^2
-   fragmentation   4 children/breakup, dust 20% (r = 2.0 cm), spread c = 0.5, f_split = 2.0, f_max = 8.0
-                   smallest allowed child = min(1 kg, 0.001 x m0) = 1 kg
+   fragmentation   4 children/breakup, dust burst 10% of each child over 0.25 x its drift time (grain r = 1.4 cm), spread c = 0.33 x sqrt(1-S/q), f_split = 2.0, f_max = 8.0
+   erosion         eta = 0.05 kg/MJ (onset at 1 x strength), live dust packet window 0.05 s;  shared-shock separation n_sep = 2 radii;  strength scatter 0.2 (seed 2);  max groups 2048
+                   smallest allowed child = max(min(1 kg, 0.001 x m0), 1e-05 x m0) = 1 kg
    sensor          band 0.4-1.1 um at T_rad = 6000 K -> f_si = 0.6429   (L_bol = L_si / f_si);  tau basis = bolometric
-   luminosity      eta = (1-w)*tau(v,m) + w*0.20*f_si,  w = r/(r + 6 m);  t_cool = 0 s
+   luminosity      eta = (1-w)*tau(v,m) + w*0.19*f_si,  w = r/(r + 13.5 m);  t_cool = 0 s
  FRAGMENTATION
    first yield     alt 49.59 km  at loading 0.330 MPa  (t = 5.493 s)
-   breakups        18 (refused: 0);  max simultaneous groups 73
-   max loading     2.13 MPa at 31.6 km;   max deceleration of solid groups 1779.4 g
+   breakups        99 (refused: 78);  max simultaneous groups 339
+   erosion         first at 49.6 km;  80.7% of the initial mass was shed as dust (it then deposits its energy as dust groups)
+   max loading     3.87 MPa at 27.1 km;   max deceleration of solid groups 15562.2 g
    first events:      kind    t(s)   alt(km)  loading(MPa)    mass(kg)  strength(MPa)  gen
                       yield   5.493     49.59        0.330   1.002e+04         0.330    0
-                      split   5.667     48.01        0.401   9.982e+03         0.330    0
-                      yield   5.829     46.54        0.484   3.809e+03         0.484    1
-                      split   6.006     44.94        0.594   3.733e+03         0.484    1
-                      yield   6.060     44.46        0.640   1.883e+03         0.639    1
-                      split   6.171     43.46        0.728   1.853e+03         0.639    1
-                      yield   6.171     43.47        0.711   1.379e+03         0.710    2
-                      yield   6.192     43.27        0.751   1.245e+03         0.751    1
-                      split   6.276     42.51        0.828   1.228e+03         0.751    1
-                      yield   6.288     42.41        0.845   9.272e+02         0.843    1
-                      split   6.348     41.93        0.815   1.230e+03         0.710    2
-                      split   6.357     41.79        0.914   9.157e+02         0.843    1
-                      yield   6.414     41.31        0.939   6.613e+02         0.936    2
-                      yield   6.438     41.14        0.937   6.369e+02         0.936    2
-                      split   6.525     40.35        1.009   6.034e+02         0.936    2
-                      split   6.549     40.19        1.003   5.812e+02         0.936    2
-                      yield   6.558     40.03        1.104   4.273e+02         1.101    2
-                      yield   6.606     39.70        1.102   3.992e+02         1.101    2
-                      split   6.642     39.32        1.155   3.944e+02         1.101    2
-                      yield   6.660     39.14        1.236   3.124e+02         1.236    2
-                      split   6.687     39.03        1.146   3.701e+02         1.101    2
-                      yield   6.702     38.84        1.237   2.952e+02         1.236    2
-                      split   6.729     38.55        1.275   2.904e+02         1.236    2
-                      yield   6.735     38.63        1.237   2.835e+02         1.236    2
-                      split   6.768     38.29        1.272   2.757e+02         1.236    2
-                      split   6.801     38.09        1.267   2.648e+02         1.236    2
-                      yield   6.867     37.43        1.455   1.852e+02         1.453    2
-                      yield   6.896     37.25        1.456   1.791e+02         1.453    2
-                      split   6.918     37.02        1.470   1.739e+02         1.453    2
-                      split   6.945     36.85        1.469   1.687e+02         1.453    2
-                      yield   6.993     36.38        1.631   1.314e+02         1.630    2
-                      split   7.033     36.06        1.635   1.246e+02         1.630    2
-                      yield   7.054     36.00        1.633   1.230e+02         1.630    2
-                      yield   7.090     35.66        1.711   1.087e+02         1.709    2
-                      split   7.094     35.69        1.630   1.166e+02         1.630    2
-                      split   7.128     35.37        1.704   1.032e+02         1.709    2
-                      yield   7.263     34.31        1.920   7.380e+01         1.917    2
-                      yield   7.300     34.08        1.920   7.126e+01         1.917    2
+                    erosion   5.493     49.59        0.330   1.002e+04         0.330    0
+                      split   5.985     45.13        0.587   8.921e+03         0.330    0
+                      yield   5.985     45.13        0.587   4.282e+03         0.460    1
+                      yield   5.985     45.13        0.587   2.141e+03         0.526    1
+                      yield   5.985     45.13        0.587   1.071e+03         0.473    1
+                    erosion   5.985     45.13        0.587   4.282e+03         0.460    1
+                    erosion   5.985     45.13        0.587   2.141e+03         0.526    1
+                    erosion   5.985     45.13        0.587   1.071e+03         0.473    1
+                      yield   6.048     44.56        0.634   1.291e+03         0.632    1
+                    erosion   6.048     44.56        0.634   1.291e+03         0.632    1
+                      split   6.153     43.61        0.717   7.993e+02         0.473    1
+                      split   6.216     43.04        0.774   1.539e+03         0.526    1
+                      yield   6.216     43.04        0.774   7.388e+02         0.746    2
+                    erosion   6.216     43.04        0.774   7.388e+02         0.746    2
+                      split   6.225     42.96        0.782   3.005e+03         0.460    1
+                      yield   6.225     42.96        0.782   1.442e+03         0.577    2
+                      yield   6.225     42.96        0.782   7.212e+02         0.694    2
+                    erosion   6.225     42.96        0.782   1.442e+03         0.577    2
+                    erosion   6.225     42.96        0.782   7.212e+02         0.694    2
+                      yield   6.279     42.48        0.835   3.303e+02         0.833    2
+                    erosion   6.279     42.48        0.835   3.303e+02         0.833    2
+                      split   6.297     42.31        0.858   1.036e+03         0.632    1
+                      yield   6.351     41.84        0.911   3.394e+02         0.909    2
+                    erosion   6.351     41.84        0.911   3.394e+02         0.909    2
+                      yield   6.363     41.73        0.923   1.128e+02         0.922    2
+                    erosion   6.363     41.73        0.923   1.128e+02         0.922    2
+                      split   6.372     41.65        0.926   9.584e+02         0.577    2
+                      yield   6.372     41.65        0.926   4.600e+02         0.916    3
+                    erosion   6.372     41.65        0.926   4.600e+02         0.916    3
+                      split   6.378     41.60        0.934   4.896e+02         0.694    2
+                      yield   6.378     41.60        0.934   2.350e+02         0.761    3
+                    erosion   6.378     41.60        0.934   2.350e+02         0.761    3
+                      yield   6.381     41.57        0.947   4.428e+02         0.946    2
+                    erosion   6.381     41.57        0.947   4.428e+02         0.946    2
+                      split   6.399     41.41        0.959   4.856e+02         0.746    2
+                      yield   6.399     41.41        0.959   2.331e+02         0.708    3
+                    erosion   6.399     41.41        0.959   2.331e+02         0.708    3
+                      yield   6.416     41.26        0.978   1.059e+02         0.978    3
+                    erosion   6.416     41.26        0.978   1.059e+02         0.978    3
+                    ... 523 more in events.dat
  ENERGY
-   deposited       1.5389e+12 J = 0.368 kt  (99.73% of KE0; gravity work adds a little)
-   dE/dh           peak 0.0 kt/km at 38.8 km;  half-peak range 34.8-43.2 km;  half of the energy deposited above 39.2 km
-   ledger closure  (KE0 + W_grav - E_dep - KE_left)/KE0 = 5.71e-15
+   deposited       1.5390e+12 J = 0.368 kt  (99.74% of KE0; gravity work adds a little)
+   dE/dh           peak 0.0 kt/km at 39.8 km;  half-peak range 32.8-43.8 km;  half of the energy deposited above 38.2 km
+   ledger closure  energy (KE0 + W_grav - E_dep - KE_left)/KE0 = 3.61e-15;  mass (m0 - vaporised - survivors - in flight)/m0 = 1.81e-16
  LIGHT
-   first light     L_si > 1e-6 of peak at 100.0 km (t = 0.00 s);  luminous end (L < 1% of peak) at 31.2 km
-   peak            L_si = 6.383e+10 W  (5.079e+09 W/sr)   L_bol = 9.928e+10 W
-                   at t = 6.53 s, ~40.5 km, mass-weighted speed 15.9 km/s
-   radiated        Si band 6.690e+10 J;  bolometric 1.041e+11 J = 0.0249 kt
-   efficiency      bolometric 6.76% / Si-band 4.35% of deposited energy
-   Brown+2002 check  E_total = 8.2508 E_rad^0.885 -> 0.314 kt  (model KE0 = 0.369 kt, ratio 0.85; population scatter ~x2)
+   first light     L_si > 1e-6 of peak at 100.0 km (t = 0.00 s);  luminous end (M > -2) at 19.9 km, begin (M < -4) at 100.0 km, peak M = -19.2;  luminous end (L < 1% of peak) at 29.5 km  (1e-3: 28.4, 1e-4: 25.0, 1e-5: 22.0, 1e-6: 20.6 km)
+   peak            L_si = 4.706e+10 W  (3.745e+09 W/sr)   L_bol = 7.320e+10 W
+                   at t = 6.57 s, ~40.1 km, mass-weighted speed 16.0 km/s
+   radiated        Si band 5.794e+10 J;  bolometric 9.012e+10 J = 0.0215 kt
+   efficiency      bolometric 5.86% / Si-band 3.76% of deposited energy
+   Brown+2002 check  E_total = 8.2508 E_rad^0.885 -> 0.276 kt  (model KE0 = 0.369 kt, ratio 0.75; population scatter ~x2)
  LIGHT-CURVE FEATURES   (heuristic classifier; flags: physical = real process | stylized = real process but its shape/number is set by model rules |
                          artifact = bookkeeping effect | low-confidence = controlled by artifacts)
    id tag  kind                       t(s)  alt(km)     L_si(W)  flag
-    1  -   first_light              0.003   100.00   1.920e+05  info
+    1  -   first_light              0.003   100.00   1.671e+05  info
           L_si first exceeds 1e-6 of its peak. This is just a visibility threshold; the real value
           depends on your sensor floor and on where the simulation starts (zstart).
-    2  A   ablation_onset           1.797    83.45   3.642e+06  stylized
+    2  A   ablation_onset           1.797    83.45   3.169e+06  stylized
           Net heating flux first exceeds radiative loss at T_ablate = 2300 K, so ablation switches on
           (a kink in the slope). Real onset is gradual over a few km. BELOW this point the model's
           light is drag work only (no ablated material): treat light above ~83 km as low-confidence.
           Loosely like the end of Phase 1 / start of Phase 2 in [R22], but the model has no spin,
           volatile (Na/K) emission or melt physics.
-    3  Y   first_yield              5.493    49.62   9.215e+08  physical
+    3  Y   first_yield              5.493    49.62   8.020e+08  physical
           Loading rho v^2 reaches S0 = 0.33 MPa. The body starts to flatten (pancake): area, drag and
           heating all grow, so the light rises faster. Analogue of the onset of fragmentation (Phase 5
           / H_f in [R22]).
-    4  F   flare                    5.586    48.78   2.563e+09  stylized
-          Light rises x19.3 in 0.26 s (steeper than 3x the air-density tracking rate). Associated
-          with: yield gen 0 at 49.6 km (99% of m0); split gen 0 at 48.0 km (99% of m0). Dust groups
-          supply 82% of the rise and 78% of the light at the end of the flare. A real fragmentation
-          flare (Phase 5 in [R22]); its sharpness and timing here come from the model's deterministic
-          cascade.
-    5  B   first_breakup            5.667    48.04   5.257e+09  stylized
-          Spread factor reached f_split = 2: the body breaks into 4 children plus 20 % of its mass as
-          dust. The dust has a large area-to-mass ratio, decelerates and ablates within a fraction of
-          a second, which makes a sharp flare. The instantaneous release is a model simplification.
-          Light grew x5.7 between first yield and this breakup (pancake spreading).
-    6  F   flare                    6.001    45.05   2.751e+10  stylized
+    4  F   flare                    5.788    46.95   3.772e+09  stylized
+          Light rises x32.4 in 0.63 s (steeper than 3x the air-density tracking rate). Associated
+          with: yield gen 0 at 49.6 km (99% of m0); erosion gen 0 at 49.6 km (99% of m0); split gen 0
+          at 45.1 km (89% of m0) +9 more. Dust groups supply 73% of the rise and 71% of the light at
+          the end of the flare. A real fragmentation flare (Phase 5 in [R22]); its sharpness and
+          timing here come from the model's deterministic cascade.
+    5  B   first_breakup            5.985    45.18   1.103e+10  stylized
+          Spread factor reached f_split = 2: the body breaks into 4 children plus 10 % of its mass as
+          dust. Each child sheds a dust budget over a fraction of its own spreading time, so the flare
+          rises over ~0.1 s; dust then decelerates and ablates within a fraction of a second.
+          Continuous erosion adds to it. Light grew x13.8 between first yield and this breakup
+          (pancake spreading).
+    6  F   flare                    6.237    42.94   3.625e+10  stylized
           Light rises x1.3 in 0.08 s (steeper than 3x the air-density tracking rate). Associated with:
-          split gen 1 at 44.9 km (37% of m0); yield gen 1 at 44.5 km (19% of m0). Dust groups supply
-          96% of the rise and 63% of the light at the end of the flare (the model releases dust all at
-          once, so a dust-dominated first flare is by construction). A real fragmentation flare (Phase
-          5 in [R22]); its sharpness and timing here come from the model's deterministic cascade.
-    7  b   bump                     6.335    42.10   5.776e+10  stylized
-          Small fluctuation, 7% above the local trend; coincides with a split (gen 2) at 41.9 km. The
+          split gen 1 at 43.6 km (8% of m0); split gen 1 at 43.0 km (15% of m0); yield gen 2 at 43.0
+          km (7% of m0) +9 more. Dust groups supply 100% of the rise and 81% of the light at the end
+          of the flare (the model releases dust all at once, so a dust-dominated first flare is by
+          construction). A real fragmentation flare (Phase 5 in [R22]); its sharpness and timing here
+          come from the model's deterministic cascade.
+    7  P   peak                     6.567    40.11   4.706e+10  physical
+          Maximum light. It sits ~+0.4 km from the peak of energy deposition (39.8 km) because the
+          luminous efficiency tau(v) falls as the fragments slow (mass-weighted speed here 16.0 km/s).
+    8  b   bump                     6.568    40.11   4.705e+10  stylized
+          Small fluctuation, 8% above the local trend; coincides with a split (gen 2) at 39.9 km. The
           fine structure of this phase is set by the cascade rules, so its pattern is not predictive
           of a real event.
-    8  b   bump                     6.525    40.48   6.379e+10  stylized
-          Small fluctuation, 11% above the local trend; coincides with a split (gen 2) at 40.3 km. The
-          fine structure of this phase is set by the cascade rules, so its pattern is not predictive
-          of a real event.
-    9  P   peak                     6.525    40.48   6.383e+10  physical
-          Maximum light. It sits ~+1.7 km from the peak of energy deposition (38.8 km) because the
-          luminous efficiency tau(v) falls as the fragments slow (mass-weighted speed here 15.9 km/s).
-   10  -   drag_overtakes_ablation   6.831    38.04   4.765e+10  stylized
+    9  -   drag_overtakes_ablation   6.901    37.40   3.810e+10  stylized
           Drag work now exceeds the kinetic energy carried off by ablated mass. The ratio
           ablation/drag is about Lambda v^2/(2 Q Cd), so this happens when the speed falls below ~14
           km/s (from the model's heating law).
-   11  D   rolloff                  7.146    35.83   2.348e+10  physical
-          Light has fallen to 1/e of the peak 0.62 s after it. Cause: the kinetic energy is being used
-          up (speed 67% of v0, 43% of the mass still in flight) and tau(v) drops with speed. Analogue
+   10  D   rolloff                  7.440    33.38   1.730e+10  physical
+          Light has fallen to 1/e of the peak 0.87 s after it. Cause: the kinetic energy is being used
+          up (speed 61% of v0, 38% of the mass still in flight) and tau(v) drops with speed. Analogue
           of Phase 7 (decline until dark flight) in [R22].
-   12  T   tail                     8.880    29.10   6.368e+07  low-confidence
+   11  T   tail                     8.839    28.43   4.697e+07  low-confidence
           Below 1e-3 of the peak the light is controlled by groups being retired when they slow below
           v_dark = 3.0 km/s and by the tau taper (2-4 km/s). Do not interpret structure below this
           level.
-   timing          10/50/90 % of the radiated energy by t = 5.96 / 6.56 / 7.17 s  (~45 / 40 / 36 km)
-   shape           time above half-peak 0.92 s;  rise (10% -> peak) 0.86 s;  decay e-fold 0.62 s
-   budget          radiated before first yield 1.2%;  from dust groups 45.0%;  ablation supplies 49% of the deposited energy, drag the rest
-   counts          2 flares, 2 small bumps
+   timing          10/50/90 % of the radiated energy by t = 6.14 / 6.69 / 7.39 s  (~44 / 39 / 34 km)
+   shape           time above half-peak 1.23 s;  rise (10% -> peak) 0.74 s;  decay e-fold 0.87 s
+   budget          radiated before first yield 1.2%;  from dust groups 78.8%;  ablation supplies 49% of the deposited energy, drag the rest
+   counts          2 flares, 1 small bumps
  SURVIVORS
-   solid 11.82% and dust 10.94% of m0 left luminous flight (< 3.0 km/s) or reached the ground;  ground-impact KE 0.00e+00 J
+   solid 2.59% and dust 20.13% of m0 left luminous flight (< 3.0 km/s) or reached the ground;  ground-impact KE 0.00e+00 J
  RUN
-   3353 steps, simulated 10.0 s, wall time 1.46 s
+   4388 steps, simulated 10.6 s, wall time 3.09 s
    no warnings
 ====================================================================================================

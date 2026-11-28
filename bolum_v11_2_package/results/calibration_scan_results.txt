@@ -1,0 +1,20 @@
+Global-parameter scan (scan_global.py): 13 variants x 7 scored events x 3 seeds (1,2,3). Zdar uses strength_secondary = 4 MPa in every variant.
+chi2 = sum of z^2 over the 25 scored targets (event_targets.py; tolerances are ASSUMED).  Seed noise of the default (excluding Renchen) is ~1.2.
+
+variant                  chi2 all  chi2 w/o Renchen  delta vs default
+default                      15.3               7.5              +0.0
+overload exp1 eta.107        16.6               9.5              +2.1
+f_split 1.75                 14.8               7.3              -0.2
+f_split 2.5                  21.4              12.8              +5.3
+f_split 3.0                  28.5              19.0             +11.6
+eta_thick x0.85              15.5               7.6              +0.2
+eta_thick x1.15              16.4               8.7              +1.2
+lum_r_half x0.7              15.7               7.9              +0.5
+lum_r_half x1.4              15.3               7.4              -0.0
+c_spread x0.7                18.7              10.5              +3.0
+c_spread x1.4                14.4               6.9              -0.5
+eta_erosion 0.03             14.7               7.4              -0.1
+eta_erosion 0.08             18.7              10.3              +2.8
+
+Conclusion: the default sits at a broad minimum within seed noise; no global parameter is changed.  f_split >= 2.5, c_spread x0.7, eta_erosion 0.08 and the
+overload-scaled erosion candidate are clearly or marginally worse.  Renchen's peak magnitude (z ~ +2.6) is common to all variants.

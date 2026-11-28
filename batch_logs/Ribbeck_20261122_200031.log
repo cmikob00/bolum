@@ -1,0 +1,132 @@
+====================================================================================================
+ bolum v2.5.0 run report
+====================================================================================================
+ INPUT
+   body            d = 0.442 m   m0 = 1.4016e+02 kg   rho = 3100 kg/m3
+   entry           v = 15.200 km/s   theta = 75.60 deg   start alt = 100 km
+   KE0             1.6191e+10 J = 0.0039 kt TNT
+   strength        S0 = 0.1200 MPa  (loading = rho*v^2, stagnation pressure); Weibull alpha = 0.4
+   ablation        Lambda = 0.05  Q = 5.00e+06 J/kg  -> sigma = Lambda/(2Q) = 0.0050 s^2/km^2
+   fragmentation   4 children/breakup, instant dust 10% (grain r = 1.4 cm), spread c = 0.33 x sqrt(1-S/q), f_split = 2.0, f_max = 8.0
+   erosion         eta = 0.05 kg/MJ (onset at 1 x strength), dust pooled every 0.05 s;  shared-shock separation n_sep = 2 radii;  max groups 512
+                   smallest allowed child = min(1 kg, 0.001 x m0) = 0.14 kg
+   sensor          band 0.4-1.1 um at T_rad = 6000 K -> f_si = 0.6429   (L_bol = L_si / f_si);  tau basis = bolometric
+   luminosity      eta = (1-w)*tau(v,m) + w*0.19*f_si,  w = r/(r + 13.5 m);  t_cool = 0 s
+ FRAGMENTATION
+   first yield     alt 55.73 km  at loading 0.120 MPa  (t = 3.006 s)
+   breakups        16 (refused: 11);  max simultaneous groups 79
+   erosion         first at 55.7 km;  50.6% of the initial mass was shed as dust (it then deposits its energy as dust groups)
+   max loading     2.69 MPa at 28.0 km;   max deceleration of solid groups 4171.0 g
+   first events:      kind    t(s)   alt(km)  loading(MPa)    mass(kg)  strength(MPa)  gen
+                      yield   3.006     55.73        0.120   1.395e+02         0.120    0
+                    erosion   3.006     55.73        0.120   1.395e+02         0.120    0
+                      split   3.243     52.24        0.180   1.303e+02         0.120    0
+                      yield   4.095     39.84        0.904   5.384e+01         0.900    1
+                    erosion   4.095     39.84        0.904   5.384e+01         0.900    1
+                      yield   4.101     39.77        0.904   2.664e+01         0.900    1
+                    erosion   4.101     39.77        0.904   2.664e+01         0.900    1
+                      yield   4.104     39.74        0.902   1.763e+01         0.900    1
+                    erosion   4.104     39.74        0.902   1.763e+01         0.900    1
+                      yield   4.107     39.71        0.901   1.314e+01         0.900    1
+                    erosion   4.107     39.71        0.901   1.314e+01         0.900    1
+                      split   4.179     38.67        1.032   1.348e+01         0.900    1
+                    ... 100 more in events.dat
+ ENERGY
+   deposited       1.6075e+10 J = 0.004 kt  (99.28% of KE0; gravity work adds a little)
+   dE/dh           peak 0.0 kt/km at 35.2 km;  half-peak range 30.2-38.8 km;  half of the energy deposited above 34.8 km
+   ledger closure  energy (KE0 + W_grav - E_dep - KE_left)/KE0 = -3.63e-16;  mass (m0 - vaporised - survivors - in flight)/m0 = -4.06e-16
+ LIGHT
+   first light     L_si > 1e-6 of peak at 100.0 km (t = 0.00 s);  luminous end (L < 1% of peak) at 28.0 km
+   peak            L_si = 5.005e+08 W  (3.983e+07 W/sr)   L_bol = 7.786e+08 W
+                   at t = 4.39 s, ~35.9 km, mass-weighted speed 13.5 km/s
+   radiated        Si band 2.859e+08 J;  bolometric 4.447e+08 J = 0.0001 kt
+   efficiency      bolometric 2.77% / Si-band 1.78% of deposited energy
+   Brown+2002 check  E_total = 8.2508 E_rad^0.885 -> 0.003 kt  (model KE0 = 0.004 kt, ratio 0.65; population scatter ~x2)
+ LIGHT-CURVE FEATURES   (heuristic classifier; flags: physical = real process | stylized = real process but its shape/number is set by model rules |
+                         artifact = bookkeeping effect | low-confidence = controlled by artifacts)
+   id tag  kind                       t(s)  alt(km)     L_si(W)  flag
+    1  -   first_light              0.003   100.00   5.081e+03  info
+          L_si first exceeds 1e-6 of its peak. This is just a visibility threshold; the real value
+          depends on your sensor floor and on where the simulation starts (zstart).
+    2  A   ablation_onset           1.305    80.83   1.473e+05  stylized
+          Net heating flux first exceeds radiative loss at T_ablate = 2300 K, so ablation switches on
+          (a kink in the slope). Real onset is gradual over a few km. BELOW this point the model's
+          light is drag work only (no ablated material): treat light above ~81 km as low-confidence.
+          Loosely like the end of Phase 1 / start of Phase 2 in [R22], but the model has no spin,
+          volatile (Na/K) emission or melt physics.
+    3  Y   first_yield              3.006    55.77   9.905e+06  physical
+          Loading rho v^2 reaches S0 = 0.12 MPa. The body starts to flatten (pancake): area, drag and
+          heating all grow, so the light rises faster. Analogue of the onset of fragmentation (Phase 5
+          / H_f in [R22]).
+    4  F   flare                    3.139    53.82   2.568e+07  stylized
+          Light rises x6.6 in 0.27 s (steeper than 3x the air-density tracking rate). Associated with:
+          yield gen 0 at 55.7 km (100% of m0); erosion gen 0 at 55.7 km (100% of m0); split gen 0 at
+          52.2 km (93% of m0). Dust groups supply 39% of the rise and 33% of the light at the end of
+          the flare. A real fragmentation flare (Phase 5 in [R22]); its sharpness and timing here come
+          from the model's deterministic cascade.
+    5  B   first_breakup            3.243    52.29   6.340e+07  stylized
+          Spread factor reached f_split = 2: the body breaks into 4 children plus 10 % of its mass as
+          dust. Dust has a large area-to-mass ratio and decelerates and ablates within a fraction of a
+          second. Most dust now comes from continuous erosion, so this instantaneous part is small and
+          the flare is built mainly by growing area and erosion. Light grew x6.4 between first yield
+          and this breakup (pancake spreading).
+    6  -   drag_overtakes_ablation   3.918    42.65   9.162e+07  stylized
+          Drag work now exceeds the kinetic energy carried off by ablated mass. The ratio
+          ablation/drag is about Lambda v^2/(2 Q Cd), so this happens when the speed falls below ~14
+          km/s (from the model's heating law).
+    7  F   flare                    4.143    39.42   1.817e+08  stylized
+          Light rises x3.3 in 0.13 s (steeper than 3x the air-density tracking rate). Associated with:
+          yield gen 1 at 39.8 km (38% of m0); erosion gen 1 at 39.8 km (38% of m0); yield gen 1 at
+          39.8 km (19% of m0) +9 more. Dust groups supply 69% of the rise and 55% of the light at the
+          end of the flare. A real fragmentation flare (Phase 5 in [R22]); its sharpness and timing
+          here come from the model's deterministic cascade.
+    8  F   flare                    4.373    36.15   3.367e+08  stylized
+          Light rises x1.3 in 0.10 s (steeper than 3x the air-density tracking rate). Associated with:
+          yield gen 2 at 36.5 km (12% of m0); erosion gen 2 at 36.5 km (12% of m0); yield gen 2 at
+          36.5 km (6% of m0) +39 more. Dust groups supply 76% of the rise and 59% of the light at the
+          end of the flare. A real fragmentation flare (Phase 5 in [R22]); its sharpness and timing
+          here come from the model's deterministic cascade.
+    9  P   peak                     4.385    35.92   5.005e+08  physical
+          Maximum light. It sits ~+0.7 km from the peak of energy deposition (35.2 km) because the
+          luminous efficiency tau(v) falls as the fragments slow (mass-weighted speed here 13.5 km/s).
+   10  b   bump                     4.615    33.04   2.800e+08  stylized
+          Small fluctuation, 7% above the local trend; coincides with a yield (gen 3) at 32.8 km. The
+          fine structure of this phase is set by the cascade rules, so its pattern is not predictive
+          of a real event.
+   11  D   rolloff                  4.733    31.76   1.810e+08  physical
+          Light has fallen to 1/e of the peak 0.35 s after it. Cause: the kinetic energy is being used
+          up (speed 66% of v0, 51% of the mass still in flight) and tau(v) drops with speed. Analogue
+          of Phase 7 (decline until dark flight) in [R22].
+   12  R   retirement_step          5.024    29.50   2.713e+07  artifact
+          A group is removed because it slowed below v_dark = 3.0 km/s; the light drops 18% within
+          0.03 s. A bookkeeping step, not a physical dimming.
+   13  R   retirement_step          5.051    29.33   2.273e+07  artifact
+          A group is removed because it slowed below v_dark = 3.0 km/s; the light drops 18% within
+          0.03 s. A bookkeeping step, not a physical dimming.
+   14  R   retirement_step          5.078    29.16   1.907e+07  artifact
+          A group is removed because it slowed below v_dark = 3.0 km/s; the light drops 18% within
+          0.03 s. A bookkeeping step, not a physical dimming.
+   15  R   retirement_step          5.129    28.85   1.371e+07  artifact
+          A group is removed because it slowed below v_dark = 3.0 km/s; the light drops 18% within
+          0.03 s. A bookkeeping step, not a physical dimming.
+   16  R   retirement_step          5.294    27.98   4.704e+06  artifact
+          A group is removed because it slowed below v_dark = 3.0 km/s; the light drops 18% within
+          0.03 s. A bookkeeping step, not a physical dimming.
+   17  R   retirement_step          5.315    27.87   4.094e+06  artifact
+          A group is removed because it slowed below v_dark = 3.0 km/s; the light drops 18% within
+          0.03 s. A bookkeeping step, not a physical dimming.
+   18  T   tail                     5.606    26.68   4.926e+05  low-confidence
+          Below 1e-3 of the peak the light is controlled by groups being retired when they slow below
+          v_dark = 3.0 km/s and by the tau taper (2-4 km/s). Do not interpret structure below this
+          level.
+   timing          10/50/90 % of the radiated energy by t = 3.55 / 4.36 / 4.73 s  (~48 / 36 / 32 km)
+   shape           time above half-peak 0.52 s;  rise (10% -> peak) 1.17 s;  decay e-fold 0.35 s
+   budget          radiated before first yield 1.7%;  from dust groups 50.7%;  ablation supplies 41% of the deposited energy, drag the rest
+   counts          3 flares, 1 small bumps
+ SURVIVORS
+   solid 6.94% and dust 26.03% of m0 left luminous flight (< 3.0 km/s) or reached the ground;  ground-impact KE 0.00e+00 J
+ RUN
+   2243 steps, simulated 6.3 s, wall time 1.36 s
+   WARNING: 11 breakup(s) refused (group cap max_groups=512 or smallest child < 0.14 kg) - raise max_groups or lower m_min_frag_frac?
+====================================================================================================
+ outputs written to /Users/julie/Desktop/Projects/bolum/Events/Ribbeck/ : init_params.dat, bolide_out.dat, power_vs_time.dat, power_vs_alt.dat, dEdh.dat, events.dat, light_curve_features.dat, summary.dat, run_report.txt, bolide_plots.pdf

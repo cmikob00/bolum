@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Batch runner for bolum_block_v2.py.
+Batch runner for bolum_block_v11.py.
 
-Place this script in /bolum/ alongside bolum_block_v2.py.
+Place this script in /bolum/ alongside bolum_block_v11.py.
 It discovers event folders in /bolum/Events/, runs each event independently,
 and writes batch diagnostics and a CSV summary.
 
@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-MODEL = SCRIPT_DIR / "bolum_block_v2.py"
+MODEL = SCRIPT_DIR / "bolum_block_v11.py"
 EVENTS_DIR = SCRIPT_DIR / "Events"
 LOG_DIR = SCRIPT_DIR / "batch_logs"
 

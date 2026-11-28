@@ -1,0 +1,143 @@
+PASS  atmosphere vs US Std 1976 (0-80 km): worst error 0.01%
+PASS  atmosphere continuity at 86 km: rho(86 km) = 6.958e-06 vs 6.958e-6
+PASS  tau(v) finite and non-negative 0.5-40 km/s: max 13.51%, tau(1 km/s) = 0.0e+00 (raw polynomial: ~1.8%)
+PASS  tau(20 km/s, 1 t) matches the published fit (Borovicka+2020 Eq. 3): tau = 6.83%
+PASS  Si-band blackbody fraction (0.4-1.1 um, 6000 K): f_si(6000 K) = 0.643; f_si(4500 K) = 0.588; f_si(3500 K) = 0.445
+PASS  band integral sanity (0.05-100 um -> 1): 1.000
+PASS  Si <-> bolometric conversion round trip: L_si -> L_bol -> L_si
+PASS  overload spreading: zero at q = S, rising with q, -> full rate for q >> S: rate/full = [0.    0.408 0.707 0.949 0.999]
+PASS  overload switch off restores the full rate: 
+PASS  erosion rate = eta rho v^3 A (kg/MJ -> s^2/m^2): 1.688e+05 kg/s
+PASS  erosion off below onset loading, off for dust, eta = 0 gives zero: 
+PASS  overload-scaled erosion: exponent 0 = v11.0 rate; exponent 1 gives (1 - S/q) x rate, zero at q = S, -> full rate for q >> S: rate ratio (exp 1) = [0.    0.333 0.5   0.9  ]
+PASS  min child mass: 1 kg for ordinary bodies, m0 x frac for light ones, m0 x m_min_frag_rel for heavy ones: m0 = 1e5 kg: 1 kg; 500 kg: 0.5 kg; 1.3e7 kg: 130 kg; rel = 0 at 1.3e7 kg: 1 kg
+PASS  parameter validation: defaults clean; nonsense rejected (4 errors); f_split > f_max warns: default: 0 errors, 0 warnings; bad deck: 4 errors; f_max < f_split: 1 warning
+PASS  shared-shock envelope: e0 at birth, linear decay, 1 after n_sep radii: [5. 3. 1.]
+PASS  breakup: spawn succeeded, children start compact (f = 1) with the shared envelope: 4 children, f = 1.0, e0 = [3.3  2.62 2.29 2.08]
+PASS  breakup: children's total area = parent's area (no jump in drag): sum A_children / A_parent = 1.000000000
+PASS  breakup: mass conserved (children share the whole parent mass): children = 1.000000000000 m0
+PASS  breakup: each child holds a dust budget of dust_frac x its mass: budgets / mass = [0.1 0.1 0.1 0.1]
+PASS  strength scatter: same seed reproduces exactly, another seed differs: seed 5 twice identical; seed 6 differs by up to 59%
+PASS  strength scatter off (sigma = 0) gives the pure Weibull scaling: child strengths / parent = [1.341 1.77  2.081 2.335]
+PASS  live dust packet: second feed merges into the open packet (one group), mass and momentum conserved: 
+PASS  live dust packet: packet kinetic energy + E_merge = energy handed over; E_merge >= 0: E_merge/KE = 5.23e-04
+PASS  live dust packet: a new packet opens after the acceptance window: 2 dust groups
+PASS  live dust packet: a vanishing sliver is vaporised in place (no denormal packet), ledger kept: 
+PASS  engine vs RK45 [2 m, 15 km/s, 30 deg] at 35 km: mass err 0.005% (m_ref/m0 = 0.9701), speed err 0.002%
+PASS  engine vs RK45 [0.5 m, 20 km/s, 60 deg] at 45 km: mass err 0.011% (m_ref/m0 = 0.9687), speed err 0.003%
+PASS  engine vs RK45 [5 m, 25 km/s, 45 deg] at 35 km: mass err 0.009% (m_ref/m0 = 0.9763), speed err 0.001%
+PASS  0.3 m: integrated L_Si / (f_si x tau_fit x deposited energy)  [tau is whole-spectrum]: ratio 1.023
+PASS  tau_basis switch: Si-band output scales by f_si for a small body: E_si(bolometric)/E_si(si) = 0.650, f_si = 0.643
+PASS  time-step convergence (3 ms vs 1.5 ms): E_rad < 1%, peak L < 10%: E_rad 0.00%, peak L 0.2%
+PASS  group array not binding for Chelyabinsk (default cap vs 8192): E_rad change 0.00%; breakups refused because the array was full: 0 (plus 43 refused by the minimum-child floor, which stay as pancakes); groups used 367 of 2048
+PASS  live dust packet window (0.025-0.2 s vs 0.05 s): E_rad < 1%, peak L < 5%, dE/dh peak altitude within 0.5 km: E_rad 0.83%, peak L 0.2%, dE/dh peak 0.00 km
+PASS  Chelyabinsk: KE0 within published range: model KE0 = 571 kt for 1.3e7 kg (published 430-640 kt, Brown+2013; Popova+2013)
+PASS  Chelyabinsk: deposited energy ~ all of KE0: 1.000 vs >0.98
+PASS  Chelyabinsk: peak dE/dh altitude: 28.8 vs 29.5
+PASS  Chelyabinsk: half-energy range: 27.8-31.8 vs 27-33
+PASS  Chelyabinsk: peak dE/dh: 109 vs ~80
+PASS  Chelyabinsk: radiated energy: 3.77e+14 vs 3.75e14
+PASS  Chelyabinsk: peak Si-band intensity: 2.19e+13 vs 2.7e13
+PASS  Chelyabinsk: altitude of peak light: 28.9 vs 29.7 km (in 2.4 the instantaneous dust flare at ~36 km competed with the main peak; erosion spreads it out)
+PASS  first-yield loading equals S0 (rho v^2 convention): first yield at 1.403 MPa for S0 = 1.4 MPa
+PASS  Chelyabinsk: most of the mass ends as dust, little survives as solid pieces: 90% eroded to dust; solid survivors 0.30% of m0 (2.4 left ~8%)
+PASS  TC3: KE0 within published range: 1.63 vs 1.1-2.1
+PASS  TC3: first fragmentation flare: first yield 43.4 km at loading 0.40 MPa (published flares 53/45 km; erosion starts here, the visible flare follows)
+PASS  TC3: peak light altitude: 37.7 vs 37.5
+PASS  TC3: peak energy deposition: 37.2 vs ~37
+PASS  TC3: radiated energy (factor 1.6): 0.112 vs ~0.1
+PASS  Kosice: first breakup altitude: 57.1 vs 55-57
+PASS  Kosice: altitude of max brightness: 33.5 vs 36
+PASS  Kosice: luminous end height (limiting magnitude M = -2): 16.5 km vs published 17 km (M > -2); for continuity the 1%-of-peak end is 25.0 km, which is NOT a like-for-like comparison
+PASS  radiated fraction vs Brown+2002 relation (E_total = 8.25 E_rad^0.885): Brown-implied / model KE0 in [0.69, 0.92] (population scatter ~x2)
+PASS  bolometric radiated fraction stays physical (<30%): range 3.3-16.2%
+PASS  E_dep <= KE0 (+gravity work) for all sizes, S0=0.30 MPa: 
+PASS  E_dep <= KE0 (+gravity work) for all sizes, S0=1.40 MPa: 
+PASS  E_dep <= KE0 (+gravity work) for all sizes, S0=4.00 MPa: 
+PASS  steeper entry -> deeper peak deposition (5 m, 17 km/s): 15 deg: 34.8 km, 30 deg: 31.8 km, 45 deg: 29.8 km, 75 deg: 28.2 km
+PASS  faster entry -> higher first breakup (loading = rho v^2): 12 km/s: 34.1 km, 17 km/s: 38.7 km, 25 km/s: 44.0 km, 35 km/s: 49.1 km
+PASS  first-breakup altitude set by rho v^2 = S0 (size independent), S0=0.30 MPa: spread 0.1 km
+PASS  first-breakup altitude set by rho v^2 = S0 (size independent), S0=1.40 MPa: spread 0.3 km
+PASS  stronger body -> deeper peak deposition (d=2 m): 39.2, 33.2, 28.8 km
+PASS  stronger body -> deeper peak deposition (d=8 m): 31.2, 27.8, 24.8 km
+PASS  stronger body -> deeper peak deposition (d=20 m): 24.2, 21.8, 20.2 km
+PASS  CLI run writes all outputs and a full report: 11 files; legacy q_factor key handled
+PASS  deck reader: boolean switch parsed, whole-line comments skipped, 11.1/11.2 keys read: spread_overload = false, erosion_overload_exp = 0.5, m_min_frag_rel = 2e-05
+PASS  ablation-onset altitude equals the analytic threshold [Cleveland-like]: found 83.4 km, analytic 83.4 km
+PASS  light-curve features found [Cleveland-like]: ablation_onset, bump, drag_overtakes_ablation, first_breakup, first_light, first_yield, flare, peak, rolloff, tail
+PASS  first flare is attributed to a breakup/yield [Cleveland-like]: 2 flares; first: t = 5.79 s
+PASS  radiated-energy timing is ordered [Cleveland-like]: t10/50/90 = 6.14/6.69/7.39 s, pre-yield fraction 1.2%
+PASS  'peak' feature is the light-curve maximum [Cleveland-like]: 
+PASS  ablation-onset altitude equals the analytic threshold [Chelyabinsk]: found 85.1 km, analytic 85.1 km
+PASS  light-curve features found [Chelyabinsk]: ablation_onset, bump, drag_overtakes_ablation, first_breakup, first_light, first_yield, flare, peak, retirement_step, rolloff, tail
+PASS  first flare is attributed to a breakup/yield [Chelyabinsk]: 2 flares; first: t = 10.48 s
+PASS  radiated-energy timing is ordered [Chelyabinsk]: t10/50/90 = 11.53/12.21/12.63 s, pre-yield fraction 0.5%
+PASS  'peak' feature is the light-curve maximum [Chelyabinsk]: 
+PASS  ablation-onset altitude equals the analytic threshold [TC3]: found 77.5 km, analytic 77.5 km
+PASS  light-curve features found [TC3]: ablation_onset, bump, drag_overtakes_ablation, first_breakup, first_light, first_yield, flare, peak, retirement_step, rolloff, tail
+PASS  first flare is attributed to a breakup/yield [TC3]: 1 flares; first: t = 14.04 s
+PASS  radiated-energy timing is ordered [TC3]: t10/50/90 = 14.53/15.32/16.67 s, pre-yield fraction 1.4%
+PASS  'peak' feature is the light-curve maximum [TC3]: 
+PASS  ablation-onset altitude equals the analytic threshold [Kosice]: found 80.6 km, analytic 80.5 km
+PASS  light-curve features found [Kosice]: ablation_onset, bump, drag_overtakes_ablation, first_breakup, first_light, first_yield, flare, peak, retirement_step, rolloff, tail
+PASS  first flare is attributed to a breakup/yield [Kosice]: 3 flares; first: t = 3.65 s
+PASS  radiated-energy timing is ordered [Kosice]: t10/50/90 = 4.47/5.15/5.60 s, pre-yield fraction 0.4%
+PASS  'peak' feature is the light-curve maximum [Kosice]: 
+PASS  roll-off and tail features come after the peak: 
+PASS  intact body: no yield/flare features, still gets onset/peak/roll-off: ablation_onset, bump, drag_overtakes_ablation, first_light, peak, rolloff, tail
+PASS  drag+ablation channels sum to the deposited power: P_drag + P_abl = P_dep (eroded mass deposits nothing when shed)
+PASS  6.5 kg body: scaled minimum lets the cascade complete (fixed 1 kg refuses breakups): refused 1 -> 0, groups 14 -> 33
+PASS  bodies heavier than ~1000 kg are insensitive to the floor rule (Chelyabinsk: 1 kg floor vs the 11.2 relative floor): E_rad +0.020%, peak +0.000%; groups 521 -> 367
+PASS  erosion matters: switching it off (burst kept) cuts the radiated energy by >15% and moves the deposition peak lower: E_rad 62.0 vs 90.1 kt; dE/dh peak 26.8 vs 28.8 km; dust shed 35% (burst only) vs 90%
+PASS  both dust channels off: no dust is shed at all: eroded fraction 0.0
+PASS  breakup burst is a minor channel: removing it changes E_rad < 5% and the peak-light altitude < 1 km: E_rad -1.5%, peak-light altitude -0.3 km
+PASS  strength scatter is not what sets the energy budget: switching it off changes E_rad < 3% and peak-light altitude < 1 km: E_rad -0.1%, peak-light altitude -0.0 km
+PASS  overload scaling keeps the deposition peak from being pushed too deep/high (<=3 km shift): 30.8 vs 28.8 km
+PASS  [candidate, exploratory] overload-scaled erosion with eta refitted to Chelyabinsk: Chelyabinsk E_rad within 5% of 3.75e14 J: E_rad 3.751e+14 J (default config 3.771e+14 J)
+PASS  [candidate, exploratory] ... moves Kosice's 1%-of-peak end lower than the default configuration by > 2 km (but see section O: with the magnitude criterion the default is already right): 25.0 -> 21.8 km (published 17 km); solid survivors 5.9% -> 16.4%
+PASS  [candidate, exploratory] ... keeps TC3 radiated energy within the x1.6 published tolerance (~0.1 kt): TC3 E_rad 0.0891 kt (default config 0.1122 kt)
+PASS  L1 ripple [Chelyabinsk]: high-frequency rms of the fractional residual below 0.05 at every window (0.025-0.2 s): v11: w=0.025: 0.028, w=0.05: 0.028, w=0.1: 0.028, w=0.2: 0.027;  v2.5.0: w=0.05: 0.189, w=0.1: 0.471, w=0.2: 0.518
+PASS  L1 ripple [Chelyabinsk]: v11 is at least 3x smoother than v2.5.0 at the default window and does not grow with the window: v2.5.0/v11 at 0.05 s = 6.8x; v11 spread over windows 0.0008; v2.5.0 peak power changed x2.29 across windows, v11 x1.003
+PASS  L2 window independence [Chelyabinsk]: light curve differs from the 0.05 s case by < 10% rms (ln L) for windows 0.025-0.2 s: w=0.025: 0.1%, w=0.1: 0.4%, w=0.2: 1.5%;  v2.5.0 0.2 vs 0.05 s: 75%
+PASS  L1 ripple [TC3]: high-frequency rms of the fractional residual below 0.05 at every window (0.025-0.2 s): v11: w=0.025: 0.022, w=0.05: 0.022, w=0.1: 0.022, w=0.2: 0.022;  v2.5.0: w=0.05: 0.077, w=0.1: 0.130, w=0.2: 0.173
+PASS  L1 ripple [TC3]: v11 is at least 3x smoother than v2.5.0 at the default window and does not grow with the window: v2.5.0/v11 at 0.05 s = 3.5x; v11 spread over windows 0.0002; v2.5.0 peak power changed x1.21 across windows, v11 x1.004
+PASS  L2 window independence [TC3]: light curve differs from the 0.05 s case by < 10% rms (ln L) for windows 0.025-0.2 s: w=0.025: 0.1%, w=0.1: 0.2%, w=0.2: 0.7%;  v2.5.0 0.2 vs 0.05 s: 24%
+PASS  L3 cascade synchronisation [Chelyabinsk]: strength scatter breaks up simultaneous breakups (mean breakups per simultaneous cluster, generations 2-5): sigma = 0: 2.09 per cluster; sigma = 0.2: 1.32 per cluster (1.00 = no two breakups at the same time)
+PASS  L4 seed ensemble [Chelyabinsk]: radiated energy scatter < 5% and peak-power scatter < 20% (1 sigma over 12 seeds): E_rad 0.3%, peak L 3.9%
+PASS  L4 seed ensemble [Chelyabinsk]: altitude of peak light varies < 1.5 km (1 sigma) and no seed has ripple > 0.05: alt std 0.09 km, max ripple 0.030
+PASS  L4 seed ensemble [Chelyabinsk]: ensemble MEAN meets the same published tolerances as the single-seed event check: mean E_rad 89.95 kt vs 89.63 (x1.25 allowed); mean peak-light altitude 28.9 vs 29.7 km (+-2.5 allowed); seeds meeting both: 12/12
+PASS  L4 default seed is a typical draw [Chelyabinsk]: peak power within 2 sigma of the ensemble mean: z = +0.72
+PASS  L4 seed ensemble [TC3]: radiated energy scatter < 5% and peak-power scatter < 20% (1 sigma over 12 seeds): E_rad 1.9%, peak L 13.2%
+PASS  L4 seed ensemble [TC3]: altitude of peak light varies < 1.5 km (1 sigma) and no seed has ripple > 0.05: alt std 1.16 km, max ripple 0.025
+PASS  L4 seed ensemble [TC3]: ensemble MEAN meets the same published tolerances as the single-seed event check: mean E_rad 0.1116 kt vs 0.1 (x1.6 allowed); mean peak-light altitude 36.7 vs 37.5 km (+-2.5 allowed); seeds meeting both: 11/12
+PASS  L4 default seed is a typical draw [TC3]: peak power within 2 sigma of the ensemble mean: z = +0.22
+PASS  L4 default group cap is never reached for any seed: no cap refusals, no dust lost to a full array [Chelyabinsk]: groups used 322-367 of 2048 (v11.0's 512 was filled by the worst seeds)
+PASS  L5 weak 4 m body: defaults match the unlimited, unfloored reference within 0.5% (E_rad) / 0.5% (peak); cap not reached; no overflow: E_rad +0.05%, peak +0.00%; groups 1147/2048 (reference used 1181)
+PASS  L5 weak 12 m body: defaults match the unlimited, unfloored reference within 0.5% (E_rad) / 0.5% (peak); cap not reached; no overflow: E_rad +0.26%, peak +0.18%; groups 431/2048 (reference used 2388)
+PASS  L5 weak 25 m body: defaults match the unlimited, unfloored reference within 0.5% (E_rad) / 0.5% (peak); cap not reached; no overflow: E_rad +0.00%, peak -0.16%; groups 157/2048 (reference used 1620)
+PASS  M1 the default relative floor changes E_rad < 0.5% and peak power < 0.5% (Chelyabinsk, TC3, weak 12 m, weak 25 m): worst |dE_rad| 0.26%, worst |dPeak| 0.18%; groups at the default floor: Chelyabinsk 367, weak 12 m 431, weak 25 m 157
+PASS  M2 run_bolide rejects invalid decks (5/5) and warns that f_max < f_split means no breakup: 5/5 rejected; f_max = 1.5: 0 breakups, warning raised
+PASS  M3 the end altitude never rises as the threshold is lowered, and the 11.2 summary keys agree with the recomputed values: 
+PASS  M4 no single parameter at x0.5 / x2 moves the peak-light altitude by more than 5 km [Chelyabinsk]: largest shift 3.3 km
+PASS  M4 no single parameter at x0.5 / x2 moves the peak-light altitude by more than 5 km [TC3]: largest shift 2.3 km
+PASS  M4 f_max is inert (|dlnE|, |dlnPk| < 0.001 at x0.5 and x2): fragments split at f_split long before f_max, so it only limits groups whose split was refused: f_max matters only for refused breakups
+PASS  M4 strength_scatter and burst_time_factor are 'realism' parameters: they do not move Chelyabinsk's E_rad by more than 1% (x0.5 and x2): they shape the light curve (ripple, synchronisation), not the energy budget
+PASS  M5 Chelyabinsk radiated energy is on a plateau for f_split 2-4 (< 3% change): f_split 2 -> 4: +1.7%
+PASS  N Chelyabinsk radiated energy is preserved from 2.5.0 to 11.2 (within 2%) while peak power moves by the removal of the spikes: E_rad 89.71 -> 90.14 kt; peak 3.61e+14 -> 2.75e+14 W (published ~3.39e+14 W)
+PASS  O all 18 decks run without error, warning or an unphysical result (finite light curve, energy closure < 1e-9): warnings: none
+PASS  O the summary's magnitude descriptors (M_peak_abs, alt_end_mag_km, alt_begin_mag_km) agree with the suite's independent recomputation: 
+PASS  O Chelyabinsk: all 4 scored targets within 2 sigma: E_J 3.771e+14 vs 3.75e+14 (z +0.0); alt_pk 28.86 vs 29.7 (z -0.3); Lpk 4.284e+14 vs 3.393e+14 (z +0.6); dEdh 108.7 vs 80 (z +1.0)
+PASS  O 2008TC3: all 3 scored targets within 2 sigma: E_J 4.764e+11 vs 4.184e+11 (z +0.4); alt_pk 39.23 vs 37.5 (z +0.7); yield1 45.51 vs 49 (z -0.7)
+PASS  O Kosice: all 3 scored targets within 2 sigma: alt_pk 33.48 vs 36 (z -0.5); end 16.51 vs 17 (z -0.2); yield1 57.05 vs 56 (z +0.2)
+PASS  O Jesenice: all 4 scored targets within 2 sigma: Mpk -11.3 vs -11.5 (z +0.4); end 29.36 vs 28.43 (z +0.5); begin 83.58 vs 90.04 (z -1.1); yield1 68.15 vs 69 (z -0.2)
+FAIL  O Renchen: all 3 scored targets within 2 sigma: Mpk -11.96 vs -13.4 (z +2.9); end 19.79 vs 18.47 (z +0.7); begin 84.64 vs 80.4 (z +0.7)   [known limitation: the published peak (-13.4) is most likely the end flare, which is not modelled; strength scans cannot reach it without ruining the end height]
+PASS  O Ribbeck: all 5 scored targets within 2 sigma: Mpk -14.07 vs -14.4 (z +0.7); end 21.65 vs 21.3 (z +0.2); begin 88.78 vs 93.3 (z -0.8); alt_pk 35.36 vs 35.2 (z +0.1); yield1 55.73 vs 55 (z +0.2)
+PASS  O Zdar: all 3 scored targets within 2 sigma: Mpk -15.33 vs -15.3 (z -0.1); end 27.03 vs 24.71 (z +1.2); begin 96.79 vs 98.06 (z -0.2)
+PASS  O chi2 over all scored targets is < 1.0 per target (tolerances are assumed, see event_targets.py): chi2 = 16.2 over 25 targets (chi2/n = 0.65); sigmas are assumed observational scatter, not published error bars
+PASS  O Zdar (8 seeds, calibrated second-phase strength): median end within 2 km of 24.71 and median peak magnitude within 0.5 of -15.3: end 23.9 km [21.0, 27.2], peak M -15.32 [-15.50, -14.90]; strength_secondary = 4 MPa
+PASS  kinetic-energy ledger closure on every run: max |closure| = 1.8e-14 of KE0
+PASS  mass ledger closure on every run (eroded mass only moves between groups): max |closure| = 9.1e-15 of m0
+PASS  no eroded dust lost to a full group array in any run with erosion on, the default window or wider and the default cap or larger: dust_overflow_kg = 0 on all 236 in-scope runs
+PASS  run time well under 1 minute: mean 1.72 s, max 5.04 s over 245 runs
+
+140/141 checks passed
